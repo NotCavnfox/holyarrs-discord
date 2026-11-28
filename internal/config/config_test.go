@@ -221,3 +221,36 @@ func TestRedacted(t *testing.T) {
 		t.Fatal("unset token not shown as [unset]")
 	}
 }
+
+func TestRecapSettings(t *testing.T) {
+	tests := []struct {
+		day, hour string
+		on        bool
+		wantDay   time.Weekday
+		wantHour  int
+	}{
+		{"", "", true, time.Sunday, 18},
+		{"Friday", "9", true, time.Friday, 9},
+		{" monday ", "0", true, time.Monday, 0},
+		{"Off", "7", false, time.Sunday, 7},
+		{"Saturday", "99", true, time.Saturday, 23},
+		{"Saturday", "-4", true, time.Saturday, 0},
+	}
+	for _, tc := range tests {
+		cfg, err := Load(env(map[string]string{SettingPrefix + "RECAP_DAY": tc.day, SettingPrefix + "RECAP_HOUR": tc.hour}))
+		if err != nil {
+			t.Fatalf("%q %q: %v", tc.day, tc.hour, err)
+		}
+		if cfg.RecapOn != tc.on || cfg.RecapDay != tc.wantDay || cfg.RecapHour != tc.wantHour {
+			t.Errorf("%q %q: on=%v day=%v hour=%d", tc.day, tc.hour, cfg.RecapOn, cfg.RecapDay, cfg.RecapHour)
+		}
+	}
+	for _, over := range []map[string]string{
+		{SettingPrefix + "RECAP_DAY": "Someday"},
+		{SettingPrefix + "RECAP_HOUR": "noon"},
+	} {
+		if _, err := Load(env(over)); err == nil || !strings.Contains(err.Error(), "RECAP_") {
+			t.Errorf("%v: err = %v", over, err)
+		}
+	}
+}

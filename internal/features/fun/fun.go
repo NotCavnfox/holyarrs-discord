@@ -1,5 +1,6 @@
-// Package fun holds the small community commands. /random picks a random
-// movie or show from the library.
+// Package fun holds the small community features. /random picks a random
+// movie or show from the library; /leaderboard and the weekly recap rank
+// people by plays (board.go).
 package fun
 
 import (
@@ -46,9 +47,17 @@ type Feature struct {
 	mu     sync.Mutex
 	refs   []core.TitleRef
 	readAt time.Time
+	doc    recapDoc // the week's starting play counts (recap.json)
 }
 
-func New(d core.Deps) *Feature { return &Feature{d: d, pick: rand.IntN} }
+func New(d core.Deps) *Feature {
+	f := &Feature{d: d, pick: rand.IntN}
+	if err := d.Store.Load(storeDoc, &f.doc); err != nil {
+		d.Log.Warn("fun: load recap state", "err", err)
+		f.doc = recapDoc{}
+	}
+	return f
+}
 
 func (f *Feature) Name() string { return "fun" }
 
@@ -57,12 +66,16 @@ func (f *Feature) Commands() []core.Command {
 		Name: "random", Description: "A random movie or show from the library",
 		Options: []core.Option{{Name: "kind", Description: "Only movies or only shows", Type: core.OptString, Choices: []string{"movie", "show"}}},
 		Handle:  f.handleRandom,
+	}, {
+		Name: "leaderboard", Description: "Who watched the most",
+		Options: []core.Option{{Name: "period", Description: "This week (the default) or all time", Type: core.OptString, Choices: []string{"week", "all"}}},
+		Handle:  f.handleLeaderboard,
 	}}
 }
 
-// Run has no background work.
+// Run keeps the week's play counts and posts the weekly recap.
 func (f *Feature) Run(ctx context.Context) error {
-	<-ctx.Done()
+	f.runBoard(ctx)
 	return nil
 }
 

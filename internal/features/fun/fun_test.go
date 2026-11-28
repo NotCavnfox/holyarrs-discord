@@ -46,8 +46,12 @@ func seed(r *rig) {
 
 func TestCommand(t *testing.T) {
 	cmds := New(newRig(core.Config{}).deps).Commands()
-	if len(cmds) != 1 || cmds[0].Name != "random" || cmds[0].AdminOnly || len(cmds[0].Options) != 1 {
+	if len(cmds) != 2 || cmds[0].Name != "random" || cmds[0].AdminOnly || len(cmds[0].Options) != 1 {
 		t.Fatalf("commands = %+v", cmds)
+	}
+	if l := cmds[1]; l.Name != "leaderboard" || l.AdminOnly || len(l.Options) != 1 || l.Options[0].Required ||
+		strings.Join(l.Options[0].Choices, ",") != "week,all" {
+		t.Fatalf("leaderboard = %+v", l)
 	}
 	o := cmds[0].Options[0]
 	if o.Name != "kind" || o.Required || strings.Join(o.Choices, ",") != "movie,show" {

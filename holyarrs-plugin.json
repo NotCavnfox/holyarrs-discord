@@ -121,6 +121,21 @@
       "type": "toggle",
       "default": true,
       "help": "Shows every signed-in user how to join and link."
+    },
+    {
+      "key": "recap_day",
+      "label": "Weekly recap day",
+      "type": "select",
+      "options": ["Off", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+      "default": "Sunday",
+      "help": "Day the weekly recap is posted in the announcements channel. Off posts none; the /leaderboard week then ends on Sunday."
+    },
+    {
+      "key": "recap_hour",
+      "label": "Weekly recap hour (UTC)",
+      "type": "number",
+      "default": 18,
+      "help": "Hour the week ends and the recap is posted, 0 to 23, in UTC."
     }
   ]
 }
