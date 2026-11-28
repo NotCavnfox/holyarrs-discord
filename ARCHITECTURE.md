@@ -51,6 +51,7 @@ Rules:
 | `internal/features/announce` | New-title posts; ready DMs to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
 | `internal/features/fun` (1.1, 1.2) | 1.1: `/random`, weekly recap, `/leaderboard`. 1.2: movie night, trivia, automatic roles |
+| `internal/features/staff` (1.2) | staff alerts channel: download failures, health warnings, titles that need a decision |
 | `internal/features/vote` (1.3) | `/purge-vote`, ballots, admin confirm, audit log |
 
 ## Runtime
