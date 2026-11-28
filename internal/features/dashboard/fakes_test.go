@@ -27,6 +27,8 @@ type fakeHA struct {
 	posterErr   error
 	art         map[string][]byte // Artwork, by ref
 	artErr      map[string]error
+	small       map[string][]byte // Thumbnail, by ref
+	smallErr    map[string]error
 	artAsked    []string
 	people      []core.PersonWatch
 	peopleErr   error
@@ -87,13 +89,7 @@ func (h *fakeHA) Poster(context.Context, core.TitleID) ([]byte, string, error) {
 	h.hit("poster")
 	return h.poster, h.posterType, h.posterErr
 }
-func (h *fakeHA) Artwork(context.Context, string) ([]byte, string, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.hit("artwork-full")
-	return nil, "", core.ErrNotFound
-}
-func (h *fakeHA) Thumbnail(_ context.Context, ref string) ([]byte, string, error) {
+func (h *fakeHA) Artwork(_ context.Context, ref string) ([]byte, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.hit("artwork")
@@ -102,6 +98,19 @@ func (h *fakeHA) Thumbnail(_ context.Context, ref string) ([]byte, string, error
 		return nil, "", err
 	}
 	data, ok := h.art[ref]
+	if !ok {
+		return nil, "", core.ErrNotFound
+	}
+	return data, "image/jpeg", nil
+}
+func (h *fakeHA) Thumbnail(_ context.Context, ref string) ([]byte, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.hit("artwork-small")
+	if err := h.smallErr[ref]; err != nil {
+		return nil, "", err
+	}
+	data, ok := h.small[ref]
 	if !ok {
 		return nil, "", core.ErrNotFound
 	}

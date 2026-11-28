@@ -37,10 +37,12 @@ const (
 	quality = 85
 
 	// MaxPixels is the largest poster that is decoded. The grid is drawn from
-	// HolyArrs's small posters (250 px a side, about 0.04 million pixels), so
-	// 2 million is generous. Decoding one of that size takes 3 MB (JPEG) to
-	// 16 MB (16-bit PNG) for a moment; a cell is only 292x438.
-	MaxPixels = 2_000_000
+	// full-size stored posters, and the largest a metadata site serves is
+	// 2000x3000 (6 million pixels), so 8 million covers them. Decoding one of
+	// that size takes 12 MB (JPEG) to 64 MB (16-bit PNG) for a moment; a cell
+	// is only 292x438. A larger picture is refused, and the caller falls back
+	// to HolyArrs's small copy.
+	MaxPixels = 8_000_000
 	maxSide   = 8000
 
 	textScale = 2 // the 7x13 font drawn at 14x26
@@ -54,11 +56,27 @@ var (
 	colBadge = color.RGBA{0x11, 0x12, 0x14, 0xff}
 )
 
-// Cell is one place in the grid. Poster holds the picture bytes (JPEG, PNG
-// or WebP); when it is empty or cannot be used, Title is drawn instead.
+// Cell is one place in the grid. Picture is a poster already made ready by
+// Fit; without it, Poster holds the picture bytes (JPEG, PNG or WebP). When
+// neither is there or usable, Title is drawn instead.
 type Cell struct {
-	Title  string
-	Poster []byte
+	Title   string
+	Poster  []byte
+	Picture image.Image
+}
+
+// Fit decodes a poster and returns it scaled and cut to one cell, so a
+// caller can read large posters one after another and keep only the small
+// result (about 0.5 MB each) until Compose.
+func Fit(data []byte) (image.Image, error) {
+	img, err := Decode(data)
+	if err != nil {
+		return nil, err
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, cellW, cellH))
+	draw.Draw(dst, dst.Bounds(), image.NewUniform(colEmpty), image.Point{}, draw.Src)
+	drawCover(dst, dst.Bounds(), img)
+	return dst, nil
 }
 
 // Decode reads a poster, refusing anything that is not a JPEG, PNG or WebP
@@ -106,7 +124,11 @@ func ComposeDetail(cells []Cell) (jpg []byte, drawn int, unusable []string, err 
 			continue
 		}
 		ok := false
-		if len(cells[i].Poster) > 0 {
+		if p := cells[i].Picture; p != nil && !p.Bounds().Empty() {
+			drawCover(dst, r, p)
+			drawn++
+			ok = true
+		} else if len(cells[i].Poster) > 0 {
 			if img, err := Decode(cells[i].Poster); err == nil {
 				drawCover(dst, r, img)
 				drawn++
@@ -135,9 +157,14 @@ func cellRect(i int) image.Rectangle {
 }
 
 // drawCover scales img to fill r, keeping its shape and cutting what sticks
-// out evenly on both sides.
+// out evenly on both sides. A picture that is already the size of r is
+// copied as it is.
 func drawCover(dst *image.RGBA, r image.Rectangle, img image.Image) {
 	b := img.Bounds()
+	if b.Dx() == r.Dx() && b.Dy() == r.Dy() {
+		draw.Draw(dst, r, img, b.Min, draw.Over)
+		return
+	}
 	src := b
 	if b.Dx()*r.Dy() > b.Dy()*r.Dx() { // too wide: cut left and right
 		w := max(1, b.Dy()*r.Dx()/r.Dy())
@@ -148,7 +175,10 @@ func drawCover(dst *image.RGBA, r image.Rectangle, img image.Image) {
 		src.Min.Y = b.Min.Y + (b.Dy()-h)/2
 		src.Max.Y = src.Min.Y + h
 	}
-	draw.BiLinear.Scale(dst, r, img, src, draw.Over, nil) // Over: a see-through picture sits on the cell colour
+	// CatmullRom keeps edges crisp both when a large poster is scaled down and
+	// when a small copy is scaled up. Over: a see-through picture sits on the
+	// cell colour.
+	draw.CatmullRom.Scale(dst, r, img, src, draw.Over, nil)
 }
 
 // drawTitle writes the title in the middle of an empty cell, wrapped to the

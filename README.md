@@ -214,7 +214,7 @@ The plugin keeps small JSON files in its own data folder:
 - The bot token and link codes are never written to disk or to the log. The log holds counts
   only: no Discord ids, no HolyArrs user ids, no channel, role or server ids and no invite link.
 - Nothing is sent anywhere except Discord and your own HolyArrs.
-- Posters in the grid tiles are read from HolyArrs at its small size (250 px) and uploaded to
+- Posters in the grid tiles are read from HolyArrs, scaled down in the bot and uploaded to
   Discord as one picture. The bot
   fetches no picture from any other host. In a new-title post or a search result, a poster that
   HolyArrs holds only as an outside `https` link is passed to Discord as a link, and Discord loads
@@ -246,7 +246,8 @@ The plugin keeps small JSON files in its own data folder:
   cannot be chosen one by one.
 - A tile message deleted in Discord comes back when its content next changes, or at once with
   `/dashboard refresh`.
-- Posters in the grids are HolyArrs's 250 px copies, drawn larger, so they look soft.
+- A stored poster over 5 MB or over 8 megapixels is drawn from HolyArrs's 250 px copy instead, so
+  that one cell looks soft.
 - If Discord cannot be reached at start (or the bot token is wrong), the plugin stays running and
   tries again, waiting up to 2 minutes between tries. The log has one line per failed try.
 - A poster HolyArrs lists but no longer holds also gets a cell with the title's name. HolyArrs
@@ -280,7 +281,6 @@ react there to say you want it.
 | Movie night poll and Discord scheduled event | Library search plus Discord polls | [#3](https://github.com/NotCavnfox/holyarrs-discord/issues/3) |
 | Delete vote (`/purge-vote`) | An admin starts a vote from the clean-up list and confirms the result. Needs the red-warning `library.delete` permission, so it ships as its own version for owners to approve | [#4](https://github.com/NotCavnfox/holyarrs-discord/issues/4) |
 | Poster trivia and automatic roles | Small fun features; roles need Manage Roles in Discord | [#5](https://github.com/NotCavnfox/holyarrs-discord/issues/5) |
-| Sharper posters | Read full-size artwork and scale it down, instead of the 250 px copy | [#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10) |
 
 <a id="nice"></a>
 
