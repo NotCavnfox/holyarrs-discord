@@ -16,6 +16,16 @@ All notable changes to this plugin are listed here. The format follows
 
 - README: a sample grid picture, and a known limit for posters HolyArrs lists but no longer holds.
 
+### Fixed
+
+- A member was told a request "is now available" as soon as it was approved, before any file
+  existed, and the real message was then skipped. HolyArrs adds an approved title to the library
+  right away, and the bot read that as available. The DM now goes out only on HolyArrs's own
+  "request available" event.
+- For the same reason a new-title post could go out for a title with no file. The post now waits
+  for the first import. This needs one more event, `library.import`: after the update HolyArrs
+  holds the plugin until the owner approves it on the Plugins page.
+
 ## [1.0.0] - 2026-11-26
 
 First release. Needs HolyArrs 1.3.2 or newer.

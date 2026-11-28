@@ -48,7 +48,7 @@
 | 🙋 **Requests** | `/search` and `/request` ask for a movie or show as the linked person, under their own limits in HolyArrs. |
 | 📋 **Status** | `/status` shows where your requests stand. |
 | 🔔&nbsp;**Ready&nbsp;pings** | A DM when your request is approved, declined or available. `/privacy alerts:off` turns them off. |
-| 📣&nbsp;**Announcements** | A post in a channel you choose when a title is added. |
+| 📣&nbsp;**Announcements** | A post in a channel you choose when a new title has its first file. |
 | 🏠&nbsp;**Home&nbsp;card** | A Discord card on the HolyArrs Home page with the invite link and how to link. |
 | 🕶️&nbsp;**Privacy&nbsp;first** | Names show next to watch activity only for members who opt in. |
 
@@ -82,7 +82,8 @@ It deletes nothing, and it has no voice features.
     `/privacy show_watching:on`. Everyone else is counted in one closing line without a name.
 
   A title with no stored poster gets a dark cell with its name in it.
-- **Announcements.** A post in a channel you choose when a title is added. More than 5 new titles
+- **Announcements.** A post in a channel you choose when a new title has its first file. A title
+  that is only wanted (an approved request, for example) is not posted until then. More than 5 new titles
   within a minute become one summary post.
 - **Requests.** `/search` and `/request` find a movie or show and request it as the linked person,
   under that person's own limits and approval rules in HolyArrs. `/status` shows where their
@@ -192,7 +193,8 @@ HolyArrs shows these lists before install. The plugin can reach nothing else.
 
 | Event | Why |
 |---|---|
-| `library.add` | New-title posts, the "available" DM, and a tile refresh |
+| `library.add` | New-title posts for a title that already has files, and a tile refresh |
+| `library.import` | New-title posts for a title whose first file has just arrived, and a tile refresh |
 | `request.made` | A tile refresh |
 | `request.approved`, `request.declined` | Keeping `/status` current, the approved and declined DMs, and a tile refresh |
 | `request.available` | The "available" DM, keeping `/status` current, and a tile refresh |

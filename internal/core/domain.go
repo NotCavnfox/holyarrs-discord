@@ -46,6 +46,9 @@ type Title struct {
 	// HolyArrs.Artwork. Empty when it has none. It is opaque and not a URL
 	// Discord could fetch.
 	Artwork string
+	// SizeBytes is how much the title's files take on disk; 0 for a title
+	// with no files yet. Set by HolyArrs.Title only.
+	SizeBytes int64
 }
 
 // PersonWatch is the polled watch total for one media-server account.
@@ -112,7 +115,11 @@ type SearchResult struct {
 type EventType string
 
 const (
+	// EventTitleAdded: a title joined the library. It often has no file yet
+	// (an approved request is added as wanted). EventTitleImported: a file
+	// of the title was imported.
 	EventTitleAdded       EventType = "title.added"
+	EventTitleImported    EventType = "title.imported"
 	EventRequestCreated   EventType = "request.created"
 	EventRequestApproved  EventType = "request.approved"
 	EventRequestAvailable EventType = "request.available"
