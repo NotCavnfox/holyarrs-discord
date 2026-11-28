@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -438,6 +439,14 @@ func TestRecentlyAddedTitleAndPoster(t *testing.T) {
 			{"key":"a0","kind":"movie","name":"no id"},
 			{"key":"a4","kind":"artist","title_id":4,"name":"Low"}]}`))
 	})
+	mux.HandleFunc("GET /api/v1/titles", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "brief=1" {
+			t.Errorf("titles query %q", r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(`{"titles":[{"id":9,"kind":"show","name":"Dark","artwork":[],"slots":[]},
+			{"id":"3","kind":"movie","name":"Heat","artwork":[],"slots":[{"state":"wanted"}]},
+			{"kind":"movie","name":"no id"},{"id":4,"kind":"artist","name":"Low"}]}`))
+	})
 	mux.HandleFunc("GET /api/v1/titles/9", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id":9,"kind":"show","name":"Dark","year":2017,"overview":"A town.","ids":{"tmdb":"70523"},
 			"artwork":["/api/v1/artwork/p%209.jpg","https://cdn.example/x.jpg"],"added_at":"2026-11-01T12:00:00Z","size_bytes":5,"asks":[]}`))
@@ -494,6 +503,14 @@ func TestRecentlyAddedTitleAndPoster(t *testing.T) {
 	if err != nil || ti.Name != "Dark" || ti.Overview != "A town." || ti.PosterURL != "https://cdn.example/x.jpg" || ti.Artwork != "/api/v1/artwork/p%209.jpg" ||
 		!ti.AddedAt.Equal(time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)) {
 		t.Errorf("title %+v err %v", ti, err)
+	}
+	if ti.SizeBytes != 5 {
+		t.Errorf("size %d, want 5", ti.SizeBytes)
+	}
+	refs, err := c.LibraryTitles(ctx)
+	want := []core.TitleRef{{ID: 9, Kind: core.KindShow}, {ID: 3, Kind: core.KindMovie}, {ID: 4, Kind: core.KindAlbum}}
+	if err != nil || !slices.Equal(refs, want) {
+		t.Errorf("library titles %+v err %v", refs, err)
 	}
 	data, ct, err := c.Poster(ctx, 9)
 	if err != nil || string(data) != "JPEGDATA" || ct != "image/jpeg" {

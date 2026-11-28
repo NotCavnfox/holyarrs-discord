@@ -448,7 +448,8 @@ type FakeHolyArrs struct {
 	LinkExpires time.Time
 	// LinksVal is what Links returns; RemoveLink takes the user's entry out.
 	LinksVal    []core.RemoteLink
-	Recent      []core.Title // RecentlyAdded, cut to limit
+	Recent      []core.Title    // RecentlyAdded, cut to limit
+	Library     []core.TitleRef // LibraryTitles
 	Titles      map[core.TitleID]core.Title
 	PosterData  []byte
 	PosterType  string
@@ -545,6 +546,16 @@ func (h *FakeHolyArrs) RecentlyAdded(ctx context.Context, limit int) ([]core.Tit
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// LibraryTitles returns Library.
+func (h *FakeHolyArrs) LibraryTitles(ctx context.Context) ([]core.TitleRef, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.record("LibraryTitles"); err != nil {
+		return nil, err
+	}
+	return append([]core.TitleRef(nil), h.Library...), nil
 }
 
 // Title returns Titles[id], or core.ErrNotFound when it is not there.

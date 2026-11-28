@@ -50,6 +50,7 @@ Rules:
 | `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up |
 | `internal/features/announce` | New-title posts; ready DMs to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
+| `internal/features/fun` | `/random`: keeps the ids and kinds of the library's movies and shows for 10 minutes, and looks up at most 5 picks to find one with files |
 | `internal/features/vote` (1.1) | `/purge-vote`, ballots, admin confirm, audit log |
 | `internal/features/fun` (1.2) | recaps, leaderboards, movie night, games, roles |
 
