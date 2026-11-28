@@ -7,7 +7,7 @@ a port: it dials out to the Discord gateway and long-polls HolyArrs.
 
 ```text
                  +--------------------- features ----------------------+
-                 | linking  dashboard  announce  requests  (vote, fun) |
+                 | linking  dashboard  announce  requests  (fun, vote) |
                  +---------------------------+-------------------------+
                                              | depends only on
                                    +---------v---------+
@@ -50,8 +50,8 @@ Rules:
 | `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up |
 | `internal/features/announce` | New-title posts; ready DMs to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
-| `internal/features/vote` (1.1) | `/purge-vote`, ballots, admin confirm, audit log |
-| `internal/features/fun` (1.2) | recaps, leaderboards, movie night, games, roles |
+| `internal/features/fun` (1.1, 1.2) | 1.1: `/random`, weekly recap, `/leaderboard`. 1.2: movie night, trivia, automatic roles |
+| `internal/features/vote` (1.3) | `/purge-vote`, ballots, admin confirm, audit log |
 
 ## Runtime
 

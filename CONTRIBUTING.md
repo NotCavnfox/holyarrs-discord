@@ -16,7 +16,9 @@ reply can take a few days.
    its own, and CI must be green.
 5. Keep the pull request small. One fix or one feature per pull request.
 
-Issues are for bugs, the goals listed in the README, and anything you plan to build. Questions
+Issues are for bugs, the goals listed in the README, and anything you plan to build. Planned
+goals sit in a version [milestone](https://github.com/NotCavnfox/holyarrs-discord/milestones);
+a pull request for one gets the same milestone. Questions
 about HolyArrs itself go to the [HolyArrs community](https://community.holyarrs.com).
 
 Security problems do not go in issues. See [SECURITY.md](SECURITY.md).

@@ -273,6 +273,15 @@ The plugin keeps small JSON files in its own data folder:
 Planned, and possible with today's HolyArrs API. No dates. Each goal has an issue here; comment or
 react there to say you want it.
 
+The goals are grouped into versions, built in this order. Each version is a
+[milestone](https://github.com/NotCavnfox/holyarrs-discord/milestones) that lists its issues:
+
+| Version | Goals |
+|---|---|
+| [1.1.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/1) | Sharper posters, `/random`, weekly recap and `/leaderboard` |
+| [1.2.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/2) | Movie night, poster trivia and automatic roles |
+| [1.3.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/3) | Delete vote, alone in its version because it adds the red-warning `library.delete` permission |
+
 | Goal | Notes | Tracking |
 |---|---|---|
 | Weekly recap post, `/leaderboard` | From the per-person watch totals | [#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1) |
@@ -286,7 +295,9 @@ react there to say you want it.
 
 ## 🤝 Nice to haves (need HolyArrs changes)
 
-These cannot be built until HolyArrs offers more to plugins.
+These cannot be built until HolyArrs offers more to plugins. They sit in the
+[Needs HolyArrs](https://github.com/NotCavnfox/holyarrs-discord/milestone/4) milestone with no
+version; each moves to a version once HolyArrs makes it possible.
 
 | Goal | What is missing in HolyArrs | HolyArrs issue | Tracking |
 |---|---|---|---|
@@ -352,6 +363,10 @@ bot token needed). Only counts are logged, never names, titles or ids. `links` f
 
 Versions are plain tags like `1.0.0`, with no `v`. HolyArrs builds the plugin from this source at
 the tagged commit, signs it and hosts it. So a release here carries no binaries, only notes.
+
+A version with new features raises the middle number (`1.1.0`), a version with only fixes the
+last (`1.0.1`). A new HolyArrs permission or a new host never rides along with other features: it
+gets a version of its own, so owners see exactly what they approve.
 
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 - Release notes: [GitHub Releases](https://github.com/NotCavnfox/holyarrs-discord/releases).
