@@ -127,7 +127,7 @@ and choose Copy ID.
 | `/privacy alerts:<on/off>` | Linked | Chooses whether you get DMs about your requests: approved, declined and available. On by default |
 | `/search query:<text>` | Linked | Searches movies and shows. Shows up to 5 results, each with a Request button |
 | `/request title:<text>` | Linked | The same search. One clear match gets a single Confirm request button |
-| `/status` | Linked | Shows your requests that are in progress, each with its state. With none in progress, your last 3 available requests. Only requests made through the bot |
+| `/status` | Linked | Shows your requests that are in progress, each with its state. With none in progress, your last 3 available requests. A request made in the HolyArrs web app is listed once it is approved |
 | `/dashboard refresh` | Admin | Redraws every tile now, and makes a new message for a tile that was deleted |
 | `/link-admin list` | Admin | Shows who is linked |
 | `/link-admin remove member:<member>` | Admin | Removes that member's link, as their `/unlink` would |
@@ -211,7 +211,7 @@ The plugin keeps small JSON files in its own data folder:
 | `pending.json` | Discord id and expiry of each link code that is waiting. Never the code |
 | `tiles.json` | The message id and a content hash for each tile |
 | `announced.json` | Which titles were posted and which "available" DMs were sent, so nothing is sent twice |
-| `myrequests.json` | Requests made through the bot, up to 50 per member |
+| `myrequests.json` | Each member's requests: made through the bot, or made in the web app and found once approved. Up to 50 per member |
 
 - The bot token and link codes are never written to disk or to the log. The log holds counts
   only: no Discord ids, no HolyArrs user ids, no channel, role or server ids and no invite link.
@@ -239,9 +239,11 @@ The plugin keeps small JSON files in its own data folder:
 <details>
 <summary><b>The full list</b></summary>
 
-- `/status` lists only requests made through the bot. HolyArrs gives a plugin no way to read a
-  person's requests, so requests made in the HolyArrs web app are not shown. The "available" DM
-  does cover them.
+- `/status` lists a request made in the HolyArrs web app only once it is approved. HolyArrs gives
+  a plugin no way to read a person's requests and names nobody on a request event; but it does
+  say who asked for a title that is in the library, and an approved title is. So a web-app
+  request that is still waiting for approval, or was declined, is not shown. The "available" DM
+  covers web-app requests either way.
 - `/status` knows four states: waiting for approval, approved, available and declined. HolyArrs
   does not tell a plugin whether an approved request is being searched for or downloaded.
 - `/privacy alerts` is one switch for every request DM: approved, declined and available. They
@@ -306,7 +308,7 @@ version; each moves to a version once HolyArrs makes it possible.
 | Goal | What is missing in HolyArrs | HolyArrs issue | Tracking |
 |---|---|---|---|
 | One-click "Connect" from My account with Discord sign-in, and joining the server in the same step | Plugins cannot receive an OAuth callback | [HolyArrs/HolyArrs#828](https://github.com/HolyArrs/HolyArrs/issues/828) | [#6](https://github.com/NotCavnfox/holyarrs-discord/issues/6) |
-| `/status` showing requests made in the HolyArrs web app, and download progress | A plugin cannot list a person's requests: `GET /asks` answers a plugin with an empty list and refuses `X-Holyarrs-For-User` on reads | Not filed yet | [#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8) |
+| `/status` showing web-app requests that are still waiting for approval or were declined, and download progress | A plugin cannot list a person's requests: `GET /asks` answers a plugin with an empty list and refuses `X-Holyarrs-For-User` on reads | Not filed yet | [#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8) |
 | Posters for upcoming titles HolyArrs has not stored yet | Those posters are outside links. Showing them would need outside image hosts in the plugin's host list, or HolyArrs storing or serving them for plugins | Not filed yet | [#11](https://github.com/NotCavnfox/holyarrs-discord/issues/11) |
 | Back off for exactly as long as HolyArrs asks | Plugin 429 replies for "calling too often" carry no `Retry-After` | Not filed yet | [#7](https://github.com/NotCavnfox/holyarrs-discord/issues/7) |
 | A DM when a request is approved, for requests made in the web app | Request events name no person, and `/asked-by` only takes a library title id, not a request id | Not filed yet | [#9](https://github.com/NotCavnfox/holyarrs-discord/issues/9) |

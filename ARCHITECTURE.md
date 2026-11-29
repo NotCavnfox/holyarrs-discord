@@ -76,7 +76,7 @@ Rules:
 | `pending.json` | linking | Discord id and expiry of each code that is waiting to be typed (never the code) |
 | `tiles.json` | dashboard | message id per tile, last content hash, poster retry count |
 | `announced.json` | announce | announced and pinged keys (dedupe across restarts) |
-| `myrequests.json` | requests | requests made through the bot, per member, each with the HolyArrs user it was made as; a member's entries go when their link goes |
+| `myrequests.json` | requests | requests made through the bot, and web-app requests found once approved, per member, each with the HolyArrs user it was made as; a member's entries go when their link goes |
 | `votes.json` | vote | open and closed ballots |
 
 Everything is rebuildable. Links are rebuilt from HolyArrs on the next reconcile pass, but the
@@ -164,8 +164,9 @@ right, top to bottom), so the tile reads without the picture. An empty tile stay
   (opt-in names), Coming up.
 - Requests cannot be listed: `GET /asks` answers a plugin with an empty list and refuses
   `X-Holyarrs-For-User` on reads. The bot knows requests it made itself (`myrequests.json`, kept
-  current from request events), which is what `/status` shows, and can ask who requested a
-  library title (`AskedBy`), which drives ready pings.
+  current from request events), and can ask who requested a library title (`AskedBy`). That
+  drives ready pings, and on an approved or available event it also finds the linked members
+  who asked in the web app, so `/status` lists their request from approval on.
 - Stored posters can be read (`Artwork`, under `library.read`). A poster that is still an outside
   link cannot: its host is not in `access.hosts`.
 - Pages are for the owner only. A Home widget (one card of plain text rows, links to HolyArrs

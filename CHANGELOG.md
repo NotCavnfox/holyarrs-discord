@@ -6,6 +6,12 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
+  A web-app request that is still waiting for approval, or was declined, cannot be seen by a
+  plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))
+
 ### Changed
 
 - Sharper poster grids: Recently added and Coming up are drawn from the full-size posters, scaled
