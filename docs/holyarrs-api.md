@@ -97,7 +97,7 @@ plugin scope answers `403 "plugins can't use this route"`; a missing scope answe
 | Scope | Route | Shape (trimmed) |
 |---|---|---|
 | library.read | `GET /api/v1/titles/{id}` | `{id,kind,name,year?,overview?,artwork:[str],added_at,size_bytes,asks:[…]}` [internal/discover/title_view.go:71-148] |
-| library.read | `GET /api/v1/titles?q=&brief=1` | `{"titles":[{id,kind,name,artwork:[str]}]}` |
+| library.read | `GET /api/v1/titles?q=&brief=1` | `{"titles":[{id,kind,name,artwork:[str],slots:[{state}]}]}`. With no `q`, every title in the library, wanted ones too, in one answer with no paging. `/random` reads it for ids and kinds; `size_bytes` of `GET /api/v1/titles/{id}` then says whether a pick has files |
 | library.read | `GET /api/v1/library/stats/watched` | `{enabled,read_at?,people:[{server,server_kind,name,linked,user_id?,user_name?,movies,shows,episodes,plays,last_watched_at?}]}` **per person totals, not per title** |
 | library.read | `GET /api/v1/library/watched-cleanup?days=&people=k1,k2` | `{enabled,days,people:[{key,name,server,chosen}],found:[{id,kind,name,year?,bytes,last_watched_at}]}` |
 | library.read | `GET /api/v1/titles/lookup?term=&year=` | movies; results carry tmdb id, `title_id?` (in library), `ask?` |

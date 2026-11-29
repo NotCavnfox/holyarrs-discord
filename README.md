@@ -88,6 +88,8 @@ It deletes nothing, and it has no voice features.
 - **Requests.** `/search` and `/request` find a movie or show and request it as the linked person,
   under that person's own limits and approval rules in HolyArrs. `/status` shows where their
   requests stand.
+- **Random pick.** `/random` replies in the channel with one random movie or show from the
+  library that has files, with its poster. `kind:movie` or `kind:show` narrows it.
 - **Messages about requests.** A linked member gets a DM when a title they asked for is available.
   This covers requests made in the HolyArrs web app too. For a request made through the bot, the
   member also gets a DM when it is approved or declined. `/privacy alerts:off` turns all of these
@@ -128,12 +130,15 @@ and choose Copy ID.
 | `/search query:<text>` | Linked | Searches movies and shows. Shows up to 5 results, each with a Request button |
 | `/request title:<text>` | Linked | The same search. One clear match gets a single Confirm request button |
 | `/status` | Linked | Shows your requests that are in progress, each with its state. With none in progress, your last 3 available requests. A request made in the HolyArrs web app is listed once it is approved |
+| `/random` | Everyone | Picks a random movie or show that is in the library, and shows it to the channel |
+| `/random kind:<movie/show>` | Everyone | The same, only movies or only shows |
 | `/dashboard refresh` | Admin | Redraws every tile now, and makes a new message for a tile that was deleted |
 | `/link-admin list` | Admin | Shows who is linked |
 | `/link-admin remove member:<member>` | Admin | Removes that member's link, as their `/unlink` would |
 
-Every reply to a command is visible only to the person who ran it. Request buttons work for 15
-minutes, and only for the member who searched.
+Every reply to a command is visible only to the person who ran it, except `/random`, whose pick
+everyone in the channel sees. Request buttons work for 15 minutes, and only for the member who
+searched.
 
 An admin is a member with the Admin role from the settings, or with Manage Server or Administrator
 in Discord.
@@ -182,7 +187,7 @@ HolyArrs shows these lists before install. The plugin can reach nothing else.
 
 | HolyArrs permission | Why |
 |---|---|
-| `library.read` | Title details, watch totals, the watched list, the title search behind `/search`, and stored posters (it covers `library.artwork.read`) |
+| `library.read` | Title details, the list of titles behind `/random`, watch totals, the watched list, the title search behind `/search`, and stored posters (it covers `library.artwork.read`) |
 | `calendar.read` | The Coming up tile |
 | `discover.home.read` | The Recently added tile, read from Home's "Just arrived" row |
 | `requests.read` | Who asked for a title, to send the "available" DM |
@@ -291,7 +296,6 @@ The goals are grouped into versions, built in this order. Each version is a
 | Goal | Notes | Tracking |
 |---|---|---|
 | Weekly recap post, `/leaderboard` | From the per-person watch totals | [#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1) |
-| `/random` | A random title from the library | [#2](https://github.com/NotCavnfox/holyarrs-discord/issues/2) |
 | Staff alerts channel | Download failures, health warnings and titles that need a decision, posted in a staff channel. New events, so owners approve the update | [#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32) |
 | Movie night poll and Discord scheduled event | Library search plus Discord polls | [#3](https://github.com/NotCavnfox/holyarrs-discord/issues/3) |
 | Delete vote (`/purge-vote`) | An admin starts a vote from the clean-up list and confirms the result. Needs the red-warning `library.delete` permission, so it ships as its own version for owners to approve | [#4](https://github.com/NotCavnfox/holyarrs-discord/issues/4) |

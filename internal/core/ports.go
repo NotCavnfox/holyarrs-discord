@@ -38,6 +38,9 @@ type HolyArrs interface {
 	RemoveLink(ctx context.Context, user UserID) error
 
 	RecentlyAdded(ctx context.Context, limit int) ([]Title, error)
+	// LibraryTitles lists every title in the library, ids and kinds only,
+	// including titles that have no files yet.
+	LibraryTitles(ctx context.Context) ([]TitleRef, error)
 	Title(ctx context.Context, id TitleID) (Title, error)
 	// Poster returns the stored poster bytes and their content type.
 	Poster(ctx context.Context, id TitleID) (data []byte, contentType string, err error)

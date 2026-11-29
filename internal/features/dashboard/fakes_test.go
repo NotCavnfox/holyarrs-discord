@@ -21,6 +21,8 @@ type fakeHA struct {
 	mu          sync.Mutex
 	recent      []core.Title
 	recentErr   error
+	library     []core.TitleRef
+	libraryErr  error
 	titles      map[core.TitleID]core.Title
 	poster      []byte
 	posterType  string
@@ -72,6 +74,15 @@ func (h *fakeHA) RecentlyAdded(_ context.Context, limit int) ([]core.Title, erro
 		out = out[:limit]
 	}
 	return out, nil
+}
+func (h *fakeHA) LibraryTitles(context.Context) ([]core.TitleRef, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.hit("library")
+	if h.libraryErr != nil {
+		return nil, h.libraryErr
+	}
+	return append([]core.TitleRef(nil), h.library...), nil
 }
 func (h *fakeHA) Title(_ context.Context, id core.TitleID) (core.Title, error) {
 	h.mu.Lock()

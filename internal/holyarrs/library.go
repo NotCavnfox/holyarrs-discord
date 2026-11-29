@@ -77,6 +77,27 @@ func (c *Client) RecentlyAdded(ctx context.Context, limit int) ([]core.Title, er
 	return titles, nil
 }
 
+// LibraryTitles lists every title in the library through the brief titles
+// list, keeping only each id and kind. Entries without an id are left out.
+func (c *Client) LibraryTitles(ctx context.Context) ([]core.TitleRef, error) {
+	var out struct {
+		Titles []struct {
+			ID   flexInt `json:"id"`
+			Kind string  `json:"kind"`
+		} `json:"titles"`
+	}
+	if err := c.getJSON(ctx, "/api/v1/titles", url.Values{"brief": {"1"}}, &out); err != nil {
+		return nil, err
+	}
+	refs := make([]core.TitleRef, 0, len(out.Titles))
+	for _, t := range out.Titles {
+		if t.ID > 0 {
+			refs = append(refs, core.TitleRef{ID: core.TitleID(t.ID), Kind: mapKind(t.Kind)})
+		}
+	}
+	return refs, nil
+}
+
 func (c *Client) titleWire(ctx context.Context, id core.TitleID) (titleWire, error) {
 	var w titleWire
 	err := c.getJSON(ctx, titlePath(id), nil, &w)

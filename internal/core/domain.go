@@ -51,6 +51,12 @@ type Title struct {
 	SizeBytes int64
 }
 
+// TitleRef names one library title without its details.
+type TitleRef struct {
+	ID   TitleID
+	Kind Kind
+}
+
 // PersonWatch is the polled watch total for one media-server account.
 // HolyArrs keeps totals per person, not which person watched which title.
 type PersonWatch struct {

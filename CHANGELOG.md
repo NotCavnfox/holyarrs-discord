@@ -8,6 +8,9 @@ All notable changes to this plugin are listed here. The format follows
 
 ### Added
 
+- `/random`: a random movie or show from the library, shown to the channel with its poster.
+  `kind:movie` or `kind:show` narrows it. Only titles that have files are picked.
+  ([#2](https://github.com/NotCavnfox/holyarrs-discord/issues/2))
 - `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
   A web-app request that is still waiting for approval, or was declined, cannot be seen by a
   plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))
