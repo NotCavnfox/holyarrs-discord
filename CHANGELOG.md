@@ -6,6 +6,12 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
+  A web-app request that is still waiting for approval, or was declined, cannot be seen by a
+  plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))
+
 ### Changed
 
 - Sharper poster grids: Recently added and Coming up are drawn from the full-size posters, scaled
@@ -21,12 +27,6 @@ All notable changes to this plugin are listed here. The format follows
 - A grid tile that leaves out a stored poster now logs why (a reason and size, never a name).
 - The `drew tile` log line says `listed` for posters HolyArrs lists, since a listed poster can be
   missing from its store.
-
-### Added
-
-- `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
-  A web-app request that is still waiting for approval, or was declined, cannot be seen by a
-  plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))
 
 ### Docs
 
