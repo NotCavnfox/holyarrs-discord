@@ -37,6 +37,12 @@ Payload [internal/alerts/webhook.go:35-56,149]:
 - `request.made|approved|declined|available`: kinds `ask_made|ask_approved|ask_turned_down|ask_available`;
   `data` holds `ask_id`, `tmdb_id`, and `title_id` when there is no title object (value types
   unconfirmed) [internal/alerts/plugin_events.go:15-80,110-124]. People are never included.
+- Staff events: `download.failed` (kind `download_failed`), `download.rejected`
+  (`import_rejected`), `library.needs_decision` (`needs_decision`), `system.health`
+  (`health_broken`, `health_recovered`), `system.folder_unreachable`
+  (`library_folder_unreachable`), `system.disk_low` (`free_space_low`). `subject` and `text` are
+  HolyArrs's words for the event, already without links, full paths, secrets or people
+  [internal/alerts/webhook.go, `PluginPayload`]. The bot keeps 2000 bytes of each.
 stdin closing means the plugin is being stopped.
 
 ## Hook long-poll (used for pages only)

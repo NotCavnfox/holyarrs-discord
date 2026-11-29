@@ -41,7 +41,13 @@
       "request.made",
       "request.approved",
       "request.declined",
-      "request.available"
+      "request.available",
+      "download.failed",
+      "download.rejected",
+      "library.needs_decision",
+      "system.health",
+      "system.folder_unreachable",
+      "system.disk_low"
     ]
   },
   "settings": [
@@ -74,6 +80,12 @@
       "label": "Announcements channel id",
       "type": "text",
       "help": "Channel for new-title posts. Leave empty to turn the posts off. Messages about available requests are still sent."
+    },
+    {
+      "key": "staff_channel_id",
+      "label": "Staff channel id",
+      "type": "text",
+      "help": "Channel for staff alerts: failed downloads, refused imports, health warnings and titles that need a decision. Leave empty to turn them off."
     },
     {
       "key": "admin_role_id",

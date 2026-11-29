@@ -61,6 +61,7 @@ func TestLoadAllSettings(t *testing.T) {
 		SettingPrefix + "INVITE_URL":           " https://discord.gg/abc ",
 		SettingPrefix + "DASHBOARD_CHANNEL_ID": "11",
 		SettingPrefix + "ANNOUNCE_CHANNEL_ID":  "22",
+		SettingPrefix + "STAFF_CHANNEL_ID":     "33",
 		SettingPrefix + "ADMIN_ROLE_ID":        "44",
 		SettingPrefix + "LINKED_ROLE_ID":       "55",
 		SettingPrefix + "REFRESH_MINUTES":      "15",
@@ -71,6 +72,9 @@ func TestLoadAllSettings(t *testing.T) {
 	}))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
+	}
+	if cfg.StaffChannel != "33" {
+		t.Errorf("StaffChannel = %q", cfg.StaffChannel)
 	}
 	got := fmt.Sprint(cfg.InviteURL, cfg.DashboardChannel, cfg.AnnounceChannel,
 		cfg.AdminRoleID, cfg.LinkedRoleID, cfg.RefreshEvery, cfg.EnableDashboard, cfg.EnableAnnounce, cfg.EnableRequests, cfg.EnableHomeWidget)

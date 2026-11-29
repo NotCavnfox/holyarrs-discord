@@ -50,6 +50,7 @@
 | 🔔&nbsp;**Ready&nbsp;pings** | A DM when your request is approved, declined or available. `/privacy alerts:off` turns them off. |
 | 📣&nbsp;**Announcements** | A post in a channel you choose when a title is added. |
 | 🏠&nbsp;**Home&nbsp;card** | A Discord card on the HolyArrs Home page with the invite link and how to link. |
+| 🚨&nbsp;**Staff&nbsp;alerts** | Failed downloads, refused imports, health warnings and titles that need a decision, posted in a staff channel. |
 | 🕶️&nbsp;**Privacy&nbsp;first** | Names show next to watch activity only for members who opt in. |
 
 It deletes nothing, and it has no voice features.
@@ -91,6 +92,9 @@ It deletes nothing, and it has no voice features.
   This covers requests made in the HolyArrs web app too. For a request made through the bot, the
   member also gets a DM when it is approved or declined. `/privacy alerts:off` turns all of these
   off.
+- **Staff alerts.** In a staff channel you choose: a download that failed, a finished download
+  that was refused at import, a health warning and its recovery, a library folder that cannot
+  be reached, low disk space, and a title that needs a decision. Members get none of it.
 
 </details>
 
@@ -151,6 +155,7 @@ while Dashboard tiles is on and a dashboard channel is set.
 | Invite link | none | An `https://` invite. Shown as text on the Home card and on the owner page |
 | Dashboard channel id | none | Channel for the four tiles. Empty turns the tiles off |
 | Announcements channel id | none | Channel for new-title posts. Empty turns the posts off. DMs about available requests are still sent |
+| Staff channel id | none | Channel for staff alerts: failed downloads, refused imports, health warnings and recoveries, a folder that cannot be reached, low disk space, and titles that need a decision. Empty turns them off. Use a channel only staff can read |
 | Admin role id | none | Members with this role can use the admin commands |
 | Linked role id | none | Optional. Role given on link and removed on unlink |
 | Tile refresh (minutes) | 5 | 1 to 1440. Tiles also refresh a few seconds after a library or request event, and after a link or `/privacy` change |
@@ -196,6 +201,9 @@ HolyArrs shows these lists before install. The plugin can reach nothing else.
 | `request.made` | A tile refresh |
 | `request.approved`, `request.declined` | Keeping `/status` current, the approved and declined DMs, and a tile refresh |
 | `request.available` | The "available" DM, keeping `/status` current, and a tile refresh |
+| `download.failed`, `download.rejected` | Staff alerts about a download that failed or was refused at import |
+| `system.health`, `system.folder_unreachable`, `system.disk_low` | Staff alerts about the server's health |
+| `library.needs_decision` | A staff alert when a title needs a decision |
 
 The plugin asks for no extra folders and no red-warning permission.
 
@@ -246,6 +254,12 @@ The plugin keeps small JSON files in its own data folder:
   cannot be chosen one by one.
 - A tile message deleted in Discord comes back when its content next changes, or at once with
   `/dashboard refresh`.
+- Staff alerts are collected for 30 seconds: up to 5 get a post each, more become one summary.
+  The same alert is not posted again within 6 hours. A health recovery is its own post; the
+  warning it ends is not edited.
+- A staff alert shows HolyArrs's own text for the event. HolyArrs takes links, full paths and
+  people's names out of it before a plugin sees it. Anyone who can read the staff channel can
+  read release names and health messages, so keep that channel to staff.
 - Posters in the grids are HolyArrs's 250 px copies, drawn larger, so they look soft.
 - If Discord cannot be reached at start (or the bot token is wrong), the plugin stays running and
   tries again, waiting up to 2 minutes between tries. The log has one line per failed try.

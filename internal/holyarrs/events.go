@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 )
@@ -136,6 +137,29 @@ var eventTypes = map[string]core.EventType{
 	"request.approved":  core.EventRequestApproved,
 	"request.declined":  core.EventRequestDeclined,
 	"request.available": core.EventRequestAvailable,
+
+	"download.failed":           core.EventDownloadFailed,
+	"download.rejected":         core.EventDownloadRejected,
+	"library.needs_decision":    core.EventNeedsDecision,
+	"system.health":             core.EventHealth,
+	"system.folder_unreachable": core.EventFolderUnreachable,
+	"system.disk_low":           core.EventDiskLow,
+}
+
+// maxEventText is how much of an event's subject or text is kept.
+const maxEventText = 2000
+
+// clip cuts s to maxEventText bytes on a rune boundary.
+func clip(s string) string {
+	if len(s) <= maxEventText {
+		return s
+	}
+	for i := maxEventText; i > maxEventText-utf8.UTFMax; i-- {
+		if utf8.RuneStart(s[i]) {
+			return s[:i]
+		}
+	}
+	return s[:maxEventText]
 }
 
 // parseEvent turns one stdin line into an event; ok is false for a line to
@@ -154,12 +178,15 @@ func (c *Client) parseEvent(line []byte) (core.Event, bool) {
 		ID flexInt `json:"id"`
 	}
 	var p struct {
-		Test   bool                       `json:"test"`
-		At     flexTime                   `json:"at"`
-		Movie  *ref                       `json:"movie"`
-		Show   *ref                       `json:"show"`
-		Artist *ref                       `json:"artist"`
-		Data   map[string]json.RawMessage `json:"data"`
+		Test    bool                       `json:"test"`
+		At      flexTime                   `json:"at"`
+		Kind    string                     `json:"event_kind"`
+		Subject string                     `json:"subject"`
+		Text    string                     `json:"text"`
+		Movie   *ref                       `json:"movie"`
+		Show    *ref                       `json:"show"`
+		Artist  *ref                       `json:"artist"`
+		Data    map[string]json.RawMessage `json:"data"`
 	}
 	if len(env.Payload) > 0 {
 		// A payload of another shape (the "missed" notice) leaves p empty.
@@ -168,7 +195,8 @@ func (c *Client) parseEvent(line []byte) (core.Event, bool) {
 	if p.Test {
 		return core.Event{}, false
 	}
-	ev := core.Event{Type: core.EventOther, WireType: env.Event, At: env.At.Time}
+	ev := core.Event{Type: core.EventOther, WireType: env.Event, At: env.At.Time,
+		Kind: p.Kind, Subject: clip(p.Subject), Text: clip(p.Text)}
 	if t, ok := eventTypes[env.Event]; ok {
 		ev.Type = t
 	}

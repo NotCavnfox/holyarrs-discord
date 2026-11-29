@@ -19,6 +19,7 @@ import (
 	"github.com/NotCavnfox/holyarrs-discord/internal/features/dashboard"
 	"github.com/NotCavnfox/holyarrs-discord/internal/features/linking"
 	"github.com/NotCavnfox/holyarrs-discord/internal/features/requests"
+	"github.com/NotCavnfox/holyarrs-discord/internal/features/staff"
 	"github.com/NotCavnfox/holyarrs-discord/internal/holyarrs"
 	"github.com/NotCavnfox/holyarrs-discord/internal/links"
 	"github.com/NotCavnfox/holyarrs-discord/internal/selfcheck"
@@ -98,6 +99,7 @@ func run(log *slog.Logger) error {
 		dashboard.New(deps),
 		announce.New(deps),
 		requests.New(deps),
+		staff.New(deps),
 	}
 	return app.Run(ctx, deps, bus, features)
 }

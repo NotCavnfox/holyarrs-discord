@@ -12,6 +12,14 @@ All notable changes to this plugin are listed here. The format follows
 - The `drew tile` log line says `listed` for posters HolyArrs lists, since a listed poster can be
   missing from its store.
 
+### Added
+
+- Staff alerts: with a staff channel set, the bot posts failed downloads, refused imports, health
+  warnings and recoveries, a folder that cannot be reached, low disk space and titles that need a
+  decision. A burst becomes one summary, and the same alert is not repeated within 6 hours. This
+  adds six events, so after the update HolyArrs holds the plugin until the owner approves it on
+  the Plugins page. ([#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32))
+
 ### Docs
 
 - README: a sample grid picture, and a known limit for posters HolyArrs lists but no longer holds.
