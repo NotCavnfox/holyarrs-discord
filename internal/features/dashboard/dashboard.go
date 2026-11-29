@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"sort"
 	"strings"
@@ -30,8 +31,8 @@ const (
 
 	gridCells      = postergrid.Cells // titles on a poster-grid tile
 	posterFetchers = 3                // poster reads at once
-	posterTimeout  = 20 * time.Second // per poster read
-	maxPosterBytes = 1 << 20          // larger pictures are not drawn; a small poster is under 100 KB
+	posterTimeout  = 20 * time.Second // per poster: the read, a wait for its turn to decode, and the small copy if needed
+	maxPosterBytes = 1 << 20          // a small copy over this is not drawn; a real one is under 100 KB
 	// posterRetries is how many later refreshes try again when a poster read
 	// failed for a reason that may pass. After that the tile stays as it is
 	// until its content changes.
@@ -328,24 +329,65 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 	return errors.Join(errs...)
 }
 
-// composeGrid reads the posters of a grid tile at HolyArrs's small size, at
-// most posterFetchers at once, and draws them as one JPEG. Only the small
-// encoded pictures are held together; postergrid decodes one at a time. A title with no stored poster, or whose
-// poster cannot be read or used, gets a cell with its name. failed counts the
-// reads that failed for a reason that may pass (not "no such picture" and not
-// "no permission"), so the caller can try again later.
-// errPosterTooBig is a poster over maxPosterBytes. It wraps core.ErrNotFound
-// so it is not read again: trying again will not help.
+// errPosterTooBig is a poster that is too large to draw even as HolyArrs's
+// small copy. It wraps core.ErrNotFound so it is not read again: trying again
+// will not help.
 var errPosterTooBig = fmt.Errorf("poster over the size cap: %w", core.ErrNotFound)
 
+// readPoster returns one stored poster ready for a grid cell. It reads the
+// full-size picture and scales it down here, so the grid is sharp. When that
+// picture is too large to read or decode, or is not a picture the grid can
+// use, HolyArrs's small copy (250 px a side) is drawn instead; small says
+// so. Posters are decoded one at a time (decode), so only one large picture
+// is in memory at any moment.
+func (f *Feature) readPoster(ctx context.Context, ref string, decode *sync.Mutex) (pic image.Image, small bool, err error) {
+	fit := func(data []byte) (image.Image, error) {
+		decode.Lock()
+		defer decode.Unlock()
+		return postergrid.Fit(data)
+	}
+	data, _, err := f.d.HA.Artwork(ctx, ref)
+	if err == nil {
+		if pic, err = fit(data); err == nil {
+			return pic, false, nil
+		}
+	} else if !errors.Is(err, core.ErrTooLarge) {
+		return nil, false, err // missing, not permitted or a failed read: the small copy would answer the same
+	}
+	// Too large to read or to decode, or not usable at full size: the small copy.
+	data, _, err = f.d.HA.Thumbnail(ctx, ref)
+	switch {
+	case errors.Is(err, core.ErrTooLarge), err == nil && len(data) > maxPosterBytes:
+		return nil, true, errPosterTooBig
+	case err != nil:
+		return nil, true, err
+	}
+	if pic, err = fit(data); err != nil {
+		return nil, true, fmt.Errorf("%w: %s", errPosterUnusable, strings.TrimPrefix(err.Error(), "postergrid: "))
+	}
+	return pic, true, nil
+}
+
+// errPosterUnusable is a stored poster the grid cannot draw at either size.
+// Like errPosterTooBig it is final for this picture.
+var errPosterUnusable = fmt.Errorf("poster not usable: %w", core.ErrNotFound)
+
+// composeGrid reads the posters of a grid tile, at most posterFetchers at
+// once, and draws them as one JPEG. Each poster is scaled to its cell as soon
+// as it is read, so only the cell-sized pictures are held together. A title
+// with no stored poster, or whose poster cannot be read or used, gets a cell
+// with its name. failed counts the reads that failed for a reason that may
+// pass (not "no such picture" and not "no permission"), so the caller can try
+// again later.
 func (f *Feature) composeGrid(ctx context.Context, key string, grid []gridItem) (jpg []byte, failed int, err error) {
 	if len(grid) > gridCells {
 		grid = grid[:gridCells]
 	}
 	// One read per picture, even when several episodes share a poster.
 	type result struct {
-		data []byte
-		err  error
+		pic   image.Image
+		small bool
+		err   error
 	}
 	got := map[string]*result{}
 	var refs []string
@@ -356,6 +398,7 @@ func (f *Feature) composeGrid(ctx context.Context, key string, grid []gridItem) 
 		}
 	}
 	var wg sync.WaitGroup
+	var decode sync.Mutex
 	slots := make(chan struct{}, posterFetchers)
 	for _, ref := range refs {
 		wg.Add(1)
@@ -370,11 +413,8 @@ func (f *Feature) composeGrid(ctx context.Context, key string, grid []gridItem) 
 			defer func() { <-slots }()
 			c, cancel := context.WithTimeout(ctx, posterTimeout)
 			defer cancel()
-			data, _, err := f.d.HA.Thumbnail(c, ref)
-			if err == nil && len(data) > maxPosterBytes {
-				data, err = nil, errPosterTooBig // too large to draw; trying again will not help
-			}
-			got[ref].data, got[ref].err = data, err
+			r := got[ref]
+			r.pic, r.small, r.err = f.readPoster(c, ref, &decode)
 		}()
 	}
 	wg.Wait()
@@ -382,7 +422,7 @@ func (f *Feature) composeGrid(ctx context.Context, key string, grid []gridItem) 
 		return nil, 0, ctx.Err()
 	}
 	cells := make([]postergrid.Cell, len(grid))
-	want, denied := 0, 0
+	want, denied, small := 0, 0, 0
 	why := map[string]int{} // why a stored poster was not drawn; reasons only, no names
 	for i, g := range grid {
 		cells[i].Title = g.Title
@@ -393,12 +433,17 @@ func (f *Feature) composeGrid(ctx context.Context, key string, grid []gridItem) 
 		want++
 		switch {
 		case r.err == nil:
-			cells[i].Poster = r.data
+			cells[i].Picture = r.pic
+			if r.small {
+				small++
+			}
 		case errors.Is(r.err, core.ErrForbidden):
 			denied++
 			why["not permitted"]++
 		case errors.Is(r.err, errPosterTooBig):
 			why["over the size cap"]++
+		case errors.Is(r.err, errPosterUnusable):
+			why[strings.TrimPrefix(r.err.Error(), errPosterUnusable.Error()+": ")]++
 		case errors.Is(r.err, core.ErrNotFound):
 			why["not found"]++
 		default:
@@ -416,7 +461,7 @@ func (f *Feature) composeGrid(ctx context.Context, key string, grid []gridItem) 
 	if denied > 0 {
 		f.d.Log.Warn("dashboard: posters need the library.artwork.read permission", "tile", key, "posters", denied)
 	}
-	f.d.Log.Info("dashboard: drew tile", "tile", key, "titles", len(grid), "listed", want, "drawn", drawn, "failed", failed, "bytes", len(jpg))
+	f.d.Log.Info("dashboard: drew tile", "tile", key, "titles", len(grid), "listed", want, "drawn", drawn, "small", small, "failed", failed, "bytes", len(jpg))
 	if len(why) > 0 {
 		reasons := make([]string, 0, len(why))
 		for r, n := range why {
@@ -456,13 +501,27 @@ func (f *Feature) sync(ctx context.Context, key string, msg core.Message, hash s
 	return nil
 }
 
+// gridDrawing is raised when grids are drawn differently, so every grid tile
+// is drawn once more after an update. 2: full-size posters scaled down.
+const gridDrawing = 2
+
+// gridDraw is gridDrawing for a tile with a grid and 0 for a text tile, so
+// text tiles keep their hash.
+func gridDraw(grid []gridItem) int {
+	if len(grid) == 0 {
+		return 0
+	}
+	return gridDrawing
+}
+
 // hashTile is the identity of what a tile shows. The picture itself is left
 // out: it follows from the grid, and drawing it is what the hash avoids.
 func hashTile(m core.Message, grid []gridItem) string {
 	b, _ := json.Marshal(struct {
 		Msg  core.Message
 		Grid []gridItem
-	}{m, grid})
+		Draw int `json:",omitempty"`
+	}{m, grid, gridDraw(grid)})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }

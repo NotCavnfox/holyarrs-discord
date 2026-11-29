@@ -6,6 +6,14 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Sharper poster grids: Recently added and Coming up are drawn from the full-size posters, scaled
+  down in the bot, instead of HolyArrs's 250 px copies. Every grid is drawn once more after the
+  update. A poster over 5 MB or 8 megapixels still uses the small copy.
+  ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
+- The `drew tile` log line says `small` for posters drawn from the small copy.
+
 ## [1.0.1] - 2026-11-29
 
 ### Changed
