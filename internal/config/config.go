@@ -121,6 +121,27 @@ func Load(getenv func(string) string) (core.Config, error) {
 		}
 	}
 
+	// The week ends on Sunday when the recap is off or the day is unreadable.
+	cfg.RecapOn, cfg.RecapDay, cfg.RecapHour = true, time.Sunday, defaultRecapHour
+	switch raw := strings.ToLower(setting("RECAP_DAY")); raw {
+	case "":
+	case "off":
+		cfg.RecapOn = false
+	default:
+		day, ok := weekdays[raw]
+		if !ok {
+			problems = append(problems, "RECAP_DAY must be Off or a day of the week")
+		}
+		cfg.RecapDay = day
+	}
+	if raw := setting("RECAP_HOUR"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			problems = append(problems, "RECAP_HOUR must be a whole number")
+		}
+		cfg.RecapHour = min(max(n, 0), 23)
+	}
+
 	if len(problems) > 0 {
 		return core.Config{}, fmt.Errorf("config: %s", strings.Join(problems, "; "))
 	}
@@ -131,6 +152,13 @@ func Load(getenv func(string) string) (core.Config, error) {
 // the invite link replaced by whether they are set. Log this instead of the
 // Config itself: core.Config is a plain struct, so printing it directly would
 // show the tokens.
+const defaultRecapHour = 18
+
+var weekdays = map[string]time.Weekday{
+	"sunday": time.Sunday, "monday": time.Monday, "tuesday": time.Tuesday, "wednesday": time.Wednesday,
+	"thursday": time.Thursday, "friday": time.Friday, "saturday": time.Saturday,
+}
+
 func Redacted(cfg core.Config) slog.Value {
 	return slog.GroupValue(
 		slog.String("bot_token", secret(cfg.BotToken)),
@@ -146,6 +174,8 @@ func Redacted(cfg core.Config) slog.Value {
 		slog.Bool("enable_announce", cfg.EnableAnnounce),
 		slog.Bool("enable_requests", cfg.EnableRequests),
 		slog.Bool("enable_home_widget", cfg.EnableHomeWidget),
+		slog.Bool("recap_on", cfg.RecapOn),
+		slog.String("recap_at", fmt.Sprintf("%s %02d:00 UTC", cfg.RecapDay, cfg.RecapHour)),
 		slog.String("data_dir", cfg.DataDir),
 		slog.String("holyarrs_target", cfg.HolyArrsTarget),
 	)

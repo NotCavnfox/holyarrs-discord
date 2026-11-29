@@ -183,7 +183,12 @@ type Config struct {
 	EnableAnnounce   bool
 	EnableRequests   bool
 	EnableHomeWidget bool
-	DataDir          string
-	HolyArrsTarget   string
-	HolyArrsToken    string
+	// RecapOn says whether the weekly recap is posted. The week ends on
+	// RecapDay at RecapHour (UTC) either way: /leaderboard counts from then.
+	RecapOn        bool
+	RecapDay       time.Weekday
+	RecapHour      int
+	DataDir        string
+	HolyArrsTarget string
+	HolyArrsToken  string
 }

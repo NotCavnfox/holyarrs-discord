@@ -90,6 +90,12 @@ It deletes nothing, and it has no voice features.
   requests stand.
 - **Random pick.** `/random` replies in the channel with one random movie or show from the
   library that has files, with its poster. `kind:movie` or `kind:show` narrows it.
+- **Leaderboard.** `/leaderboard` shows who watched the most this week or of all time, and your
+  own place. Only members who opted in with `/privacy show_watching:on` are named; everyone else
+  is counted without a name.
+- **Weekly recap.** Once a week, a post in the announcements channel with the titles that arrived
+  and the week's top watchers, under the same naming rule. Nothing is posted in a week with no
+  new titles and no plays.
 - **Messages about requests.** A linked member gets a DM when a title they asked for is available.
   This covers requests made in the HolyArrs web app too. For a request made through the bot, the
   member also gets a DM when it is approved or declined. `/privacy alerts:off` turns all of these
@@ -132,6 +138,8 @@ and choose Copy ID.
 | `/status` | Linked | Shows your requests that are in progress, each with its state. With none in progress, your last 3 available requests. A request made in the HolyArrs web app is listed once it is approved |
 | `/random` | Everyone | Picks a random movie or show that is in the library, and shows it to the channel |
 | `/random kind:<movie/show>` | Everyone | The same, only movies or only shows |
+| `/leaderboard` | Everyone | Shows the top watchers of this week, and your own place if you are linked |
+| `/leaderboard period:<week/all>` | Everyone | The same for this week or for all time |
 | `/dashboard refresh` | Admin | Redraws every tile now, and makes a new message for a tile that was deleted |
 | `/link-admin list` | Admin | Shows who is linked |
 | `/link-admin remove member:<member>` | Admin | Removes that member's link, as their `/unlink` would |
@@ -162,6 +170,8 @@ while Dashboard tiles is on and a dashboard channel is set.
 | Tile refresh (minutes) | 5 | 1 to 1440. Tiles also refresh a few seconds after a library or request event, and after a link or `/privacy` change |
 | Dashboard tiles | On | The four tiles and `/dashboard refresh` |
 | Announcements and ready pings | On | New-title posts and the DM when a request is available |
+| Weekly recap day | Sunday | Day the weekly recap is posted in the announcements channel; needs Announcements on. Off posts none, and the `/leaderboard` week then ends on Sunday |
+| Weekly recap hour (UTC) | 18 | 0 to 23, in UTC. The hour the week ends and the recap is posted |
 | Requests from Discord | On | `/search` and `/request`. `/status` and `/privacy` stay on |
 | Discord card on Home | On | The Home card |
 
@@ -217,6 +227,7 @@ The plugin keeps small JSON files in its own data folder:
 | `tiles.json` | The message id and a content hash for each tile |
 | `announced.json` | Which titles were posted and which "available" DMs were sent, so nothing is sent twice |
 | `myrequests.json` | Each member's requests: made through the bot, or made in the web app and found once approved. Up to 50 per member |
+| `recap.json` | When the week began and each person's play count at that moment, by HolyArrs user id, or by a short hash of the account name for a media-server account with no HolyArrs user. No names |
 
 - The bot token and link codes are never written to disk or to the log. The log holds counts
   only: no Discord ids, no HolyArrs user ids, no channel, role or server ids and no invite link.
@@ -272,6 +283,10 @@ The plugin keeps small JSON files in its own data folder:
   member, the bot keeps the older link and removes the other.
 - Linking needs HolyArrs 1.3.2. On an older HolyArrs `/link` and `/unlink` say that an update is
   needed.
+- The week on `/leaderboard` and in the recap is counted by the bot, from play totals it reads
+  every 30 minutes. A person HolyArrs first lists mid-week counts from that moment. The first
+  week starts when the plugin is first run, and the recap time is in UTC.
+- The weekly recap lists titles from HolyArrs's "Just arrived" row, which holds at most 20.
 - One Discord server per install.
 
 </details>
@@ -295,7 +310,6 @@ The goals are grouped into versions, built in this order. Each version is a
 
 | Goal | Notes | Tracking |
 |---|---|---|
-| Weekly recap post, `/leaderboard` | From the per-person watch totals | [#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1) |
 | Staff alerts channel | Download failures, health warnings and titles that need a decision, posted in a staff channel. New events, so owners approve the update | [#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32) |
 | Movie night poll and Discord scheduled event | Library search plus Discord polls | [#3](https://github.com/NotCavnfox/holyarrs-discord/issues/3) |
 | Delete vote (`/purge-vote`) | An admin starts a vote from the clean-up list and confirms the result. Needs the red-warning `library.delete` permission, so it ships as its own version for owners to approve | [#4](https://github.com/NotCavnfox/holyarrs-discord/issues/4) |

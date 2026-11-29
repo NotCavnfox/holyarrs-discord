@@ -11,6 +11,12 @@ All notable changes to this plugin are listed here. The format follows
 - `/random`: a random movie or show from the library, shown to the channel with its poster.
   `kind:movie` or `kind:show` narrows it. Only titles that have files are picked.
   ([#2](https://github.com/NotCavnfox/holyarrs-discord/issues/2))
+- `/leaderboard`: the top watchers of this week or of all time (`period:all`), shown only to you,
+  with your own place. Names appear only for members who opted in with
+  `/privacy show_watching:on`. ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
+- Weekly recap: a post in the announcements channel with the week's new titles and top watchers.
+  Two new settings choose the day (Sunday, or Off) and the hour in UTC (18).
+  ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
 - `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
   A web-app request that is still waiting for approval, or was declined, cannot be seen by a
   plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))

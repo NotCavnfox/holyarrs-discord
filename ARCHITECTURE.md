@@ -50,8 +50,8 @@ Rules:
 | `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up |
 | `internal/features/announce` | New-title posts, held until the title has a file (`library.add` or the first `library.import`); ready DMs, on `request.available` only, to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
-| `internal/features/fun` | `/random`: keeps the ids and kinds of the library's movies and shows for 10 minutes, and looks up at most 5 picks to find one with files |
-| `internal/features/fun` (1.1, 1.2) | 1.1: weekly recap, `/leaderboard`. 1.2: movie night, trivia, automatic roles |
+| `internal/features/fun` | `/random`: keeps the ids and kinds of the library's movies and shows for 10 minutes, and looks up at most 5 picks to find one with files. `/leaderboard` and the weekly recap: reads the watch totals every 30 minutes, keeps each person's plays at the start of the week, posts the recap when the week ends |
+| `internal/features/fun` (1.2) | movie night, trivia, automatic roles |
 | `internal/features/staff` (1.2) | staff alerts channel: download failures, health warnings, titles that need a decision |
 | `internal/features/vote` (1.3) | `/purge-vote`, ballots, admin confirm, audit log |
 
@@ -78,6 +78,7 @@ Rules:
 | `tiles.json` | dashboard | message id per tile, last content hash, poster retry count |
 | `announced.json` | announce | announced and pinged keys (dedupe across restarts) |
 | `myrequests.json` | requests | requests made through the bot, and web-app requests found once approved, per member, each with the HolyArrs user it was made as; a member's entries go when their link goes |
+| `recap.json` | fun | when the week began and each person's plays at that moment, keyed by HolyArrs user id or a hash of a media-server account name |
 | `votes.json` | vote | open and closed ballots |
 
 Everything is rebuildable. Links are rebuilt from HolyArrs on the next reconcile pass, but the
