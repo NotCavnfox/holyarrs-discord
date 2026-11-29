@@ -144,7 +144,7 @@ func (f *Feature) receive(ctx context.Context) {
 // enqueue adds an event the worker cares about. Over maxQueue the event is
 // dropped; that is logged once per overflow.
 func (f *Feature) enqueue(ev core.Event) {
-	if ev.Type != core.EventTitleAdded && ev.Type != core.EventRequestAvailable {
+	if ev.Type != core.EventTitleAdded && ev.Type != core.EventTitleImported && ev.Type != core.EventRequestAvailable {
 		return
 	}
 	f.qmu.Lock()
@@ -206,8 +206,11 @@ func (f *Feature) signal() {
 func (f *Feature) handle(ctx context.Context, ev core.Event) bool {
 	f.load()
 	switch ev.Type {
-	case core.EventTitleAdded:
-		f.notifyReady(ctx, ev.TitleID)
+	case core.EventTitleAdded, core.EventTitleImported:
+		// Added only says the title joined the library: an approved request
+		// is added with no file. The post waits in flush until the title has
+		// files, which the import event then brings. Nobody is told
+		// "available" here: that is HolyArrs's call (request.available).
 		return f.queue(ev.TitleID)
 	case core.EventRequestAvailable:
 		f.notifyReady(ctx, ev.TitleID)
@@ -280,6 +283,9 @@ func (f *Feature) flush(ctx context.Context) {
 		}
 		if t.ID == 0 {
 			t.ID = id
+		}
+		if t.SizeBytes <= 0 {
+			continue // no file yet: posted when one is imported
 		}
 		titles = append(titles, t)
 	}

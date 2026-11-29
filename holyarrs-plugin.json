@@ -38,6 +38,7 @@
     ],
     "events": [
       "library.add",
+      "library.import",
       "request.made",
       "request.approved",
       "request.declined",

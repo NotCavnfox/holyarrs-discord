@@ -31,11 +31,12 @@ type titleWire struct {
 	Overview *string  `json:"overview"`
 	Artwork  []string `json:"artwork"`
 	AddedAt  flexTime `json:"added_at"`
+	Size     flexInt  `json:"size_bytes"`
 }
 
 func (w titleWire) title() core.Title {
 	t := core.Title{ID: core.TitleID(w.ID), Name: w.Name, Year: int(w.Year), Kind: mapKind(w.Kind),
-		AddedAt: w.AddedAt.Time, PosterURL: firstPublic(w.Artwork), Artwork: firstStored(w.Artwork)}
+		AddedAt: w.AddedAt.Time, PosterURL: firstPublic(w.Artwork), Artwork: firstStored(w.Artwork), SizeBytes: int64(w.Size)}
 	if w.Overview != nil {
 		t.Overview = *w.Overview
 	}

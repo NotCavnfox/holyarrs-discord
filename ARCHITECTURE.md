@@ -48,7 +48,7 @@ Rules:
 | `internal/features/linking` | `/link`, `/unlink`, `/whoami`, `/link-admin`, the link reconcile loop, Linked role, the plugin page, the Home widget |
 | `internal/postergrid` | Draws up to 9 posters as one 3x3 JPEG (900x1338); decodes JPEG, PNG and WebP one at a time, refuses pictures over 2 megapixels before decoding, draws the title in a cell with no poster |
 | `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up |
-| `internal/features/announce` | New-title posts; ready DMs to whoever asked for the title and has alerts on |
+| `internal/features/announce` | New-title posts, held until the title has a file (`library.add` or the first `library.import`); ready DMs, on `request.available` only, to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
 | `internal/features/vote` (1.1) | `/purge-vote`, ballots, admin confirm, audit log |
 | `internal/features/fun` (1.2) | recaps, leaderboards, movie night, games, roles |
