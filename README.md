@@ -275,10 +275,21 @@ The plugin keeps small JSON files in its own data folder:
 Planned, and possible with today's HolyArrs API. No dates. Each goal has an issue here; comment or
 react there to say you want it.
 
+The goals are grouped into versions, built in this order. Each version is a
+[milestone](https://github.com/NotCavnfox/holyarrs-discord/milestones) that lists its issues:
+
+| Version | Goals |
+|---|---|
+| [1.0.1](https://github.com/NotCavnfox/holyarrs-discord/milestone/5) | Fix: the "available" DM and the new-title post no longer go out before a file exists. Adds the `library.import` event, so owners approve the update |
+| [1.1.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/1) | Sharper posters, `/random`, weekly recap and `/leaderboard`, and `/status` listing web-app requests once they are approved |
+| [1.2.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/2) | Staff alerts channel (download failures, health warnings, titles that need a decision), then movie night, poster trivia and automatic roles |
+| [1.3.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/3) | Delete vote, alone in its version because it adds the red-warning `library.delete` permission |
+
 | Goal | Notes | Tracking |
 |---|---|---|
 | Weekly recap post, `/leaderboard` | From the per-person watch totals | [#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1) |
 | `/random` | A random title from the library | [#2](https://github.com/NotCavnfox/holyarrs-discord/issues/2) |
+| Staff alerts channel | Download failures, health warnings and titles that need a decision, posted in a staff channel. New events, so owners approve the update | [#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32) |
 | Movie night poll and Discord scheduled event | Library search plus Discord polls | [#3](https://github.com/NotCavnfox/holyarrs-discord/issues/3) |
 | Delete vote (`/purge-vote`) | An admin starts a vote from the clean-up list and confirms the result. Needs the red-warning `library.delete` permission, so it ships as its own version for owners to approve | [#4](https://github.com/NotCavnfox/holyarrs-discord/issues/4) |
 | Poster trivia and automatic roles | Small fun features; roles need Manage Roles in Discord | [#5](https://github.com/NotCavnfox/holyarrs-discord/issues/5) |
@@ -288,7 +299,9 @@ react there to say you want it.
 
 ## 🤝 Nice to haves (need HolyArrs changes)
 
-These cannot be built until HolyArrs offers more to plugins.
+These cannot be built until HolyArrs offers more to plugins. They sit in the
+[Needs HolyArrs](https://github.com/NotCavnfox/holyarrs-discord/milestone/4) milestone with no
+version; each moves to a version once HolyArrs makes it possible.
 
 | Goal | What is missing in HolyArrs | HolyArrs issue | Tracking |
 |---|---|---|---|
@@ -354,6 +367,11 @@ bot token needed). Only counts are logged, never names, titles or ids. `links` f
 
 Versions are plain tags like `1.0.0`, with no `v`. HolyArrs builds the plugin from this source at
 the tagged commit, signs it and hosts it. So a release here carries no binaries, only notes.
+
+A version with new features raises the middle number (`1.1.0`), a version with only fixes the
+last (`1.0.1`). A new red-warning permission or a new host never rides along with other features:
+it gets a version of its own, so owners see exactly what they approve. A version that adds an
+event says so in its notes, because HolyArrs holds the plugin until the owner approves it.
 
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 - Release notes: [GitHub Releases](https://github.com/NotCavnfox/holyarrs-discord/releases).
