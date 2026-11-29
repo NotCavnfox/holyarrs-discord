@@ -36,10 +36,11 @@ const (
 	textDisabled  = "Requests are turned off on this server."
 	textTrouble   = "Something went wrong talking to HolyArrs. Try again in a bit."
 	textInLibrary = "That's already in the library."
-	textNotListed = "Only requests made through the bot are listed."
+	textNotListed = "A request made in the HolyArrs web app is listed once it is approved."
 )
 
-// myRequest is one request a member made through the bot. User is the
+// myRequest is one request of a member: made through the bot, or made in the
+// HolyArrs web app and found once it was approved (see adopt). User is the
 // HolyArrs user it was made as: a member who links to another user never sees
 // or hears of the old user's requests.
 type myRequest struct {
@@ -295,6 +296,9 @@ func (f *Feature) handleEvent(ctx context.Context, ev core.Event) {
 	}
 	f.recMu.Unlock()
 
+	if to != core.RequestDeclined {
+		f.adopt(ctx, ev, to)
+	}
 	if to == core.RequestAvailable {
 		return
 	}
@@ -319,6 +323,63 @@ func (f *Feature) handleEvent(ctx context.Context, ev core.Event) {
 			f.d.Log.Warn("requests: dm", "request", c.req.ID, "err", err)
 		}
 	}
+}
+
+// adopt records a request that was made in the HolyArrs web app, so /status
+// lists it too. HolyArrs gives a plugin no list of requests and no name on a
+// request event; but once a request is approved its title is in the library,
+// and HolyArrs does say who asked for a library title. Each linked member who
+// asked and has no entry for the title gets one. Nobody is sent a DM for it.
+func (f *Feature) adopt(ctx context.Context, ev core.Event, to core.RequestStatus) {
+	if ev.TitleID == 0 {
+		return // approved before the title exists: nobody can be found yet
+	}
+	asked, err := f.d.HA.AskedBy(ctx, []core.TitleID{ev.TitleID})
+	if err != nil {
+		f.d.Log.Warn("requests: asked-by lookup", "err", err)
+		return
+	}
+	type asker struct {
+		discordID string
+		user      core.UserID
+	}
+	var missing []asker
+	f.recMu.Lock()
+	f.loadLocked()
+	for _, uid := range asked[ev.TitleID] {
+		link, ok := f.d.Links.ByUser(uid)
+		if !ok || link.DiscordID == "" {
+			continue
+		}
+		known := false
+		for _, r := range f.mine[link.DiscordID] {
+			if madeAs(r, uid) && (matches(r, ev) || r.TitleID == ev.TitleID) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			missing = append(missing, asker{link.DiscordID, uid})
+		}
+	}
+	f.recMu.Unlock()
+	if len(missing) == 0 {
+		return
+	}
+	// Without the title's details the entry still shows, as "a title".
+	t, err := f.d.HA.Title(ctx, ev.TitleID)
+	if err != nil {
+		f.d.Log.Warn("requests: title lookup", "err", err)
+	}
+	at := ev.At
+	if at.IsZero() {
+		at = f.d.Now()
+	}
+	for _, a := range missing {
+		f.remember(a.discordID, myRequest{ID: ev.RequestID, User: a.user, Name: t.Name, Year: t.Year, Kind: t.Kind,
+			TitleID: ev.TitleID, Status: to, At: at})
+	}
+	f.d.Log.Info("requests: listed requests made in the web app", "members", len(missing))
 }
 
 // Commands returns /status and /privacy always, /search and /request when

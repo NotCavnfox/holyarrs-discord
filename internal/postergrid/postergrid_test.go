@@ -233,53 +233,102 @@ func TestLongTitleStaysInItsCell(t *testing.T) {
 }
 
 // maxPoster is a picture of exactly the largest size Decode takes, in the
-// shape of a poster: 1154x1733 is 1,999,882 pixels.
+// shape of a poster: 2309x3464 is 7,998,376 pixels.
 func maxPoster() *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, 1154, 1733))
+	img := image.NewRGBA(image.Rect(0, 0, 2309, 3464))
 	for i := range img.Pix {
 		img.Pix[i] = uint8(i * 31)
 	}
 	return img
 }
 
-// Nine posters of the largest size that is decoded must fit the plugin's
-// 512 MiB. TotalAlloc is everything Compose allocated, kept or not, so it is
-// an upper bound on what was live at any moment and does not depend on when
-// the collector ran: under the limits below the nine fit even if nothing were
-// freed in between. Most of it is the scaler's buffer (cell width x source
-// height x 32 bytes, 16 MiB here); a real small poster needs about 2 MiB.
-// Measured: 172 MiB (JPEG) and 215 MiB (PNG) in all; peak RSS about 90 MiB,
-// and about 20 MiB for nine small posters.
-func TestComposeNineLargestPostersStaysSmall(t *testing.T) {
-	if int64(1154)*1733 > MaxPixels || int64(1155)*1734 <= MaxPixels {
+// One poster of the largest size that is decoded must fit the plugin's
+// 512 MiB with room to spare; the dashboard runs one Fit at a time and keeps
+// only the cell-sized results. TotalAlloc is everything Fit allocated, kept
+// or not, so it is an upper bound on what was live at any moment and does not
+// depend on when the collector ran. Most of it is the decoded picture and the
+// scaler's buffer (cell width x source height x 32 bytes, 31 MiB here); a
+// real 500x750 poster needs about 9 MiB. Measured: 43 MiB (JPEG) and 62 MiB
+// (PNG).
+func TestFitLargestPosterStaysSmall(t *testing.T) {
+	if int64(2309)*3464 > MaxPixels || int64(2310)*3465 <= MaxPixels {
 		t.Fatalf("the test picture is not the largest one for MaxPixels = %d", MaxPixels)
 	}
 	for _, tc := range []struct {
 		name  string
 		data  []byte
-		limit uint64 // bytes allocated by one Compose
+		limit uint64 // bytes allocated by one Fit
 	}{
-		{"jpeg", jpegOf(t, maxPoster()), 256 << 20},
-		{"png", pngOf(t, maxPoster()), 320 << 20},
+		{"jpeg", jpegOf(t, maxPoster()), 96 << 20},
+		{"png", pngOf(t, maxPoster()), 96 << 20},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cells := make([]Cell, Cells)
-			for i := range cells {
-				cells[i] = Cell{Title: "T", Poster: tc.data}
-			}
 			var before, after runtime.MemStats
 			runtime.GC()
 			runtime.ReadMemStats(&before)
-			jpg, drawn, err := Compose(cells)
+			pic, err := Fit(tc.data)
 			runtime.ReadMemStats(&after)
-			if err != nil || drawn != Cells {
-				t.Fatalf("drawn %d, err %v", drawn, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b := pic.Bounds(); b.Dx() != cellW || b.Dy() != cellH {
+				t.Fatalf("fitted picture is %v, want %dx%d", b, cellW, cellH)
 			}
 			got := after.TotalAlloc - before.TotalAlloc
-			t.Logf("nine %s posters of %d pixels: %.1f MiB allocated in all, %d KiB out", tc.name, 1154*1733, float64(got)/(1<<20), len(jpg)>>10)
+			t.Logf("one %s poster of %d pixels: %.1f MiB allocated in all", tc.name, 2309*3464, float64(got)/(1<<20))
 			if got > tc.limit {
-				t.Errorf("Compose allocated %d MiB, want at most %d MiB", got>>20, tc.limit>>20)
+				t.Errorf("Fit allocated %d MiB, want at most %d MiB", got>>20, tc.limit>>20)
 			}
 		})
+	}
+}
+
+func TestFitAndPictureCells(t *testing.T) {
+	// A fitted picture is drawn as it is; a cell with both uses the picture.
+	pic, err := Fit(jpegOf(t, solid(1000, 1500, red)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, drawn, _ := compose(t, []Cell{
+		{Title: "A", Picture: pic},
+		{Title: "B", Picture: pic, Poster: jpegOf(t, solid(60, 90, blue))},
+		{Title: "C", Picture: image.NewRGBA(image.Rectangle{})},
+	})
+	if drawn != 2 {
+		t.Fatalf("drawn = %d, want 2", drawn)
+	}
+	if !near(centre(img, 0), red, 30) || !near(centre(img, 1), red, 30) {
+		t.Errorf("cells 0 and 1: %v %v, want the fitted picture", centre(img, 0), centre(img, 1))
+	}
+	if !hasText(img, 2) {
+		t.Error("an empty picture did not fall back to the title")
+	}
+	if _, err := Fit([]byte("not a picture")); err == nil {
+		t.Error("Fit took bytes that are not a picture")
+	}
+}
+
+// A poster scaled down keeps its fine detail apart: one-pixel-wide dark and
+// light stripes in a 4x picture come out as flat grey, not as moire bands.
+func TestFitScalesDownSmoothly(t *testing.T) {
+	src := image.NewRGBA(image.Rect(0, 0, cellW*4, cellH*4))
+	for y := 0; y < cellH*4; y++ {
+		for x := 0; x < cellW*4; x++ {
+			c := color.RGBA{0, 0, 0, 0xff}
+			if x%2 == 0 {
+				c = color.RGBA{0xff, 0xff, 0xff, 0xff}
+			}
+			src.SetRGBA(x, y, c)
+		}
+	}
+	pic, err := Fit(pngOf(t, src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grey := color.RGBA{0x80, 0x80, 0x80, 0xff}
+	for _, x := range []int{10, cellW / 2, cellW - 10} {
+		if got := pic.At(x, cellH/2); !near(got, grey, 12) {
+			t.Errorf("x=%d: %v, want an even grey", x, got)
+		}
 	}
 }

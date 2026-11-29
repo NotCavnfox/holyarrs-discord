@@ -17,6 +17,19 @@ All notable changes to this plugin are listed here. The format follows
 - Weekly recap: a post in the announcements channel with the week's new titles and top watchers.
   Two new settings choose the day (Sunday, or Off) and the hour in UTC (18).
   ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
+- `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
+  A web-app request that is still waiting for approval, or was declined, cannot be seen by a
+  plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))
+
+### Changed
+
+- Sharper poster grids: Recently added and Coming up are drawn from the full-size posters, scaled
+  down in the bot, instead of HolyArrs's 250 px copies. Every grid is drawn once more after the
+  update. A poster over 5 MB or 8 megapixels still uses the small copy.
+  ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
+- The `drew tile` log line says `small` for posters drawn from the small copy.
+
+## [1.0.1] - 2026-11-29
 
 ### Changed
 
@@ -27,6 +40,16 @@ All notable changes to this plugin are listed here. The format follows
 ### Docs
 
 - README: a sample grid picture, and a known limit for posters HolyArrs lists but no longer holds.
+
+### Fixed
+
+- A member was told a request "is now available" as soon as it was approved, before any file
+  existed, and the real message was then skipped. HolyArrs adds an approved title to the library
+  right away, and the bot read that as available. The DM now goes out only on HolyArrs's own
+  "request available" event.
+- For the same reason a new-title post could go out for a title with no file. The post now waits
+  for the first import. This needs one more event, `library.import`: after the update HolyArrs
+  holds the plugin until the owner approves it on the Plugins page.
 
 ## [1.0.0] - 2026-11-26
 
@@ -54,4 +77,5 @@ First release. Needs HolyArrs 1.3.2 or newer.
 - Security: two hosts only (`discord.com` and `gateway.discord.gg`), no red-warning permission,
   and logs that hold counts only: no ids, names, titles or invite link.
 
+[1.0.1]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.1
 [1.0.0]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.0

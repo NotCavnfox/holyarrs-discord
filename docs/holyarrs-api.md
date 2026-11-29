@@ -33,7 +33,12 @@ Payload [internal/alerts/webhook.go:35-56,149]:
  "movie":{"id":1,"name":"","year":0,"tmdb":0}, "show":{"id":1,"name":"","year":0},
  "episodes":[{"season":1,"number":1,"name":""}], "data":{}}
 ```
-- `library.add`: kind `title_added`.
+- `library.add`: kind `title_added`. Sent when a title joins the Library, with or without files:
+  an approved request is added as wanted, with no file. `size_bytes` of the title says which.
+- `library.import`: kinds `import_done`, `import_partly_done`. Sent for every import, so several
+  times for a show. The bot posts a new title on the first one and tells nobody "available" on
+  either event: `request.available` is sent once HolyArrs itself finds the file
+  [internal/requests/lifecycle.go, `CheckReady`].
 - `request.made|approved|declined|available`: kinds `ask_made|ask_approved|ask_turned_down|ask_available`;
   `data` holds `ask_id`, `tmdb_id`, and `title_id` when there is no title object (value types
   unconfirmed) [internal/alerts/plugin_events.go:15-80,110-124]. People are never included.
@@ -97,7 +102,7 @@ plugin scope answers `403 "plugins can't use this route"`; a missing scope answe
 | library.read | `GET /api/v1/library/watched-cleanup?days=&people=k1,k2` | `{enabled,days,people:[{key,name,server,chosen}],found:[{id,kind,name,year?,bytes,last_watched_at}]}` |
 | library.read | `GET /api/v1/titles/lookup?term=&year=` | movies; results carry tmdb id, `title_id?` (in library), `ask?` |
 | library.read | `GET /api/v1/shows/lookup?term=&source=tmdb` | `{shows:[{…,title_id?,ask?}],source}` |
-| library.artwork.read (held through library.read) | `GET /api/v1/artwork/{name}[?size=250]` | A stored picture, as listed in a title's `artwork`, a Home card's `poster` or a calendar date's `poster` (`/api/v1/artwork/<name>`). Raw bytes from disk: JPEG, PNG or WebP by the name's extension, at most 10 MB; `?size=250` gives a JPEG at most 250 px a side; `404` when not stored. The poster grid reads `?size=250` and caps at 1 MB; full size (capped at 5 MB) is read only for a new-title post. A `poster` that is not such a path is an outside `https` link (TMDB, TVmaze) the plugin cannot fetch |
+| library.artwork.read (held through library.read) | `GET /api/v1/artwork/{name}[?size=250]` | A stored picture, as listed in a title's `artwork`, a Home card's `poster` or a calendar date's `poster` (`/api/v1/artwork/<name>`). Raw bytes from disk: JPEG, PNG or WebP by the name's extension, at most 10 MB; `?size=250` gives a JPEG at most 250 px a side; `404` when not stored. The poster grid reads full size (capped at 5 MB) and scales it down itself; it reads `?size=250` (capped at 1 MB) only for a poster too large to use. A new-title post reads full size. A `poster` that is not such a path is an outside `https` link (TMDB, TVmaze) the plugin cannot fetch |
 | library.artwork.read | `GET /api/v1/artwork/tmdb/{size}/{file}`, `GET /api/v1/artwork/img/{kind}/{id}/{file}` | Pictures HolyArrs fetches on demand; a cache miss may 429 with `Retry-After: 60`. Not used by the bot |
 | calendar.read | `GET /api/v1/calendar?from=YYYY-MM-DD&to=&titles=all` | `{dates:[{title_id,name,year?,kind,date,season?,episode?,episode_name?,poster?}]}` |
 | discover.home.read | `GET /api/v1/home` | `{…,arrived:[…],soon:[{key,kind,title_id,name,year?,line?,poster?,at?}]}` (confirm `arrived` item shape in source) |
