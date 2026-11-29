@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -21,7 +22,7 @@ func addTitles(r *rig, n int) {
 	for i := 1; i <= n; i++ {
 		r.ha.titles[core.TitleID(i)] = core.Title{
 			ID: core.TitleID(i), Name: fmt.Sprintf("Title *%d*", i), Year: 2000 + i,
-			Kind: core.KindMovie, Overview: strings.Repeat("word ", 200), PosterURL: "https://img/p.jpg",
+			Kind: core.KindMovie, Overview: strings.Repeat("word ", 200), PosterURL: "https://img/p.jpg", SizeBytes: 1,
 		}
 	}
 }
@@ -117,7 +118,7 @@ func TestPoster(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRig(onCfg())
-			r.ha.titles[1] = core.Title{ID: 1, Name: "A", PosterURL: c.url}
+			r.ha.titles[1] = core.Title{ID: 1, Name: "A", PosterURL: c.url, SizeBytes: 1}
 			r.ha.poster, r.ha.posterType, r.ha.posterErr = c.data, c.ctype, c.err
 			f := New(r.deps)
 			f.handle(context.Background(), added(1))
@@ -172,8 +173,11 @@ func TestReadyDMs(t *testing.T) {
 		asked   int // AskedBy calls
 	}{
 		{"request available", core.Event{Type: core.EventRequestAvailable, TitleID: 7, RequestID: "r1"}, []string{"d1", "d2"}, `**Dune\_2** (2024) is now available.`, 1},
-		{"title added", core.Event{Type: core.EventTitleAdded, TitleID: 7}, []string{"d1", "d2"}, `**Dune\_2** (2024) is now available.`, 1},
-		{"title nobody asked for", core.Event{Type: core.EventTitleAdded, TitleID: 8}, nil, "", 1},
+		// Added and imported never say "available": an approved request is
+		// added with no file, and HolyArrs decides when a request is ready.
+		{"title added", core.Event{Type: core.EventTitleAdded, TitleID: 7}, nil, "", 0},
+		{"title imported", core.Event{Type: core.EventTitleImported, TitleID: 7}, nil, "", 0},
+		{"title nobody asked for", core.Event{Type: core.EventRequestAvailable, TitleID: 8}, nil, "", 1},
 		{"title that is not there", core.Event{Type: core.EventRequestAvailable, TitleID: 9}, nil, "", 1},
 		{"available without a title id", core.Event{Type: core.EventRequestAvailable, RequestID: "r1"}, nil, "", 0},
 		{"approved is ignored", core.Event{Type: core.EventRequestApproved, TitleID: 7, RequestID: "r1"}, nil, "", 0},
@@ -219,8 +223,7 @@ func TestReadyDMs(t *testing.T) {
 				ft.handle(ctx, core.Event{Type: core.EventTitleAdded, TitleID: c.ev.TitleID})
 				ft.handle(ctx, core.Event{Type: core.EventRequestAvailable, TitleID: c.ev.TitleID})
 			}
-			if _, _, again, _, _ := r.dc.snap(); len(again) != len(dms) && c.ev.Type != core.EventRequestApproved &&
-				c.ev.Type != core.EventRequestDeclined && c.ev.Type != core.EventRequestCreated {
+			if _, _, again, _, _ := r.dc.snap(); len(again) != len(dms) && c.ev.Type == core.EventRequestAvailable {
 				t.Fatalf("duplicate DMs: %d then %d", len(dms), len(again))
 			}
 		})
@@ -296,6 +299,10 @@ func TestReadyDMKeysAndRetries(t *testing.T) {
 	if !f.handle(ctx, core.Event{Type: core.EventTitleAdded, TitleID: 7}) {
 		t.Fatal("title added must still be queued for the channel")
 	}
+	if _, _, dms, _, _ := r.dc.snap(); len(dms) != 1 {
+		t.Fatalf("a title-added event sent a DM: %+v", dms)
+	}
+	f.handle(ctx, ev)
 	_, _, dms, _, _ := r.dc.snap()
 	if len(dms) != 2 || dms[0].Channel != "d1" || dms[1].Channel != "d2" {
 		t.Fatalf("dms = %+v", dms)
@@ -378,20 +385,22 @@ func TestRunDisabledWaits(t *testing.T) {
 	}
 }
 
-// gatedHA holds every AskedBy call until the gate opens, like a HolyArrs
+// gatedHA holds every Title call until the gate opens, like a HolyArrs
 // that is slow to answer.
 type gatedHA struct {
 	*fakeHA
-	gate chan struct{}
+	gate    chan struct{}
+	waiting atomic.Int32
 }
 
-func (h *gatedHA) AskedBy(ctx context.Context, ids []core.TitleID) (map[core.TitleID][]core.UserID, error) {
+func (h *gatedHA) Title(ctx context.Context, id core.TitleID) (core.Title, error) {
+	h.waiting.Add(1)
 	select {
 	case <-h.gate:
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return core.Title{}, ctx.Err()
 	}
-	return h.fakeHA.AskedBy(ctx, ids)
+	return h.fakeHA.Title(ctx, id)
 }
 
 // A replay burst of 1000 events is taken off the bus at once, while the
@@ -408,12 +417,17 @@ func TestBurstIsAbsorbedWhileHolyArrsIsSlow(t *testing.T) {
 	if got := ev.names(); len(got) != 1 || got[0] != "announce" {
 		t.Fatalf("subscriptions after New = %v", got)
 	}
-	f.window = 20 * time.Millisecond
+	f.window = time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- f.Run(ctx) }()
 
-	for i := 1; i <= n; i++ {
+	// The first title gets the worker stuck in a HolyArrs call.
+	ev.ch <- added(1)
+	if !waitFor(func() bool { return ha.waiting.Load() > 0 }) {
+		t.Fatal("the worker never asked HolyArrs about the first title")
+	}
+	for i := 2; i <= n; i++ {
 		select {
 		case ev.ch <- added(i):
 		case <-time.After(2 * time.Second):
@@ -438,7 +452,7 @@ func TestBurstIsAbsorbedWhileHolyArrsIsSlow(t *testing.T) {
 				total++
 			}
 		}
-		if f.queued() == 0 && r.ha.count("askedby") == n && r.ha.count("title") >= n {
+		if f.queued() == 0 && r.ha.count("title") >= n {
 			break
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -447,8 +461,8 @@ func TestBurstIsAbsorbedWhileHolyArrsIsSlow(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if got := r.ha.count("askedby"); got != n {
-		t.Fatalf("handled %d of %d events", got, n)
+	if got := r.ha.count("title"); got < n {
+		t.Fatalf("looked up %d of %d titles", got, n)
 	}
 	f.load()
 	missing := 0
@@ -519,4 +533,55 @@ func (e *countingEvents) names() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]string(nil), e.subs...)
+}
+
+// An approved request is added to the library with no file. Nothing is
+// posted and nobody is told until a file is imported; then the post goes out
+// once, and the "available" DM waits for HolyArrs's own event.
+func TestNothingIsSaidBeforeAFileExists(t *testing.T) {
+	r := newRig(onCfg())
+	r.ha.titles[7] = core.Title{ID: 7, Name: "Dune", Year: 2024}
+	r.ha.askedBy = map[core.TitleID][]core.UserID{7: {"u1"}}
+	_ = r.links.Put(core.Link{DiscordID: "d1", UserID: "u1"})
+	f := New(r.deps)
+	ctx := context.Background()
+
+	// Approved: the title joins the library as wanted.
+	f.handle(ctx, core.Event{Type: core.EventTitleAdded, TitleID: 7})
+	f.flush(ctx)
+	sends, _, dms, _, _ := r.dc.snap()
+	if len(sends) != 0 || len(dms) != 0 {
+		t.Fatalf("before a file exists: %d posts, %d DMs", len(sends), len(dms))
+	}
+	if f.seen[addedKey(7)] || f.seen[readyKey(7, "d1")] {
+		t.Fatal("the title was marked as announced or told before it had a file")
+	}
+
+	// The file arrives: the import event brings the post, HolyArrs's
+	// available event the DM.
+	t7 := r.ha.titles[7]
+	t7.SizeBytes = 4 << 30
+	r.ha.mu.Lock()
+	r.ha.titles[7] = t7
+	r.ha.mu.Unlock()
+	if !f.handle(ctx, core.Event{Type: core.EventTitleImported, TitleID: 7}) {
+		t.Fatal("the import was not queued for a post")
+	}
+	f.flush(ctx)
+	f.handle(ctx, core.Event{Type: core.EventRequestAvailable, TitleID: 7})
+	sends, _, dms, _, _ = r.dc.snap()
+	if len(sends) != 1 || sends[0].Msg.Embeds[0].Title != "Dune (2024)" {
+		t.Fatalf("posts after the import = %+v", sends)
+	}
+	if len(dms) != 1 || dms[0].Channel != "d1" || dms[0].Msg.Content != "**Dune** (2024) is now available." {
+		t.Fatalf("DMs after available = %+v", dms)
+	}
+
+	// More episodes of the same title: no second post, no second DM.
+	f.handle(ctx, core.Event{Type: core.EventTitleImported, TitleID: 7})
+	f.flush(ctx)
+	f.handle(ctx, core.Event{Type: core.EventRequestAvailable, TitleID: 7})
+	if sends, _, dms, _, _ := r.dc.snap(); len(sends) != 1 || len(dms) != 1 {
+		t.Fatalf("after a second import: %d posts, %d DMs", len(sends), len(dms))
+	}
 }

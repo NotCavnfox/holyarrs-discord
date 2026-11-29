@@ -189,7 +189,7 @@ func (f *Feature) Run(ctx context.Context) error {
 
 func relevant(t core.EventType) bool {
 	switch t {
-	case core.EventTitleAdded, core.EventRequestCreated, core.EventRequestApproved,
+	case core.EventTitleAdded, core.EventTitleImported, core.EventRequestCreated, core.EventRequestApproved,
 		core.EventRequestAvailable, core.EventRequestDeclined,
 		core.EventLinkChanged, core.EventLinkRemoved:
 		return true

@@ -33,7 +33,12 @@ Payload [internal/alerts/webhook.go:35-56,149]:
  "movie":{"id":1,"name":"","year":0,"tmdb":0}, "show":{"id":1,"name":"","year":0},
  "episodes":[{"season":1,"number":1,"name":""}], "data":{}}
 ```
-- `library.add`: kind `title_added`.
+- `library.add`: kind `title_added`. Sent when a title joins the Library, with or without files:
+  an approved request is added as wanted, with no file. `size_bytes` of the title says which.
+- `library.import`: kinds `import_done`, `import_partly_done`. Sent for every import, so several
+  times for a show. The bot posts a new title on the first one and tells nobody "available" on
+  either event: `request.available` is sent once HolyArrs itself finds the file
+  [internal/requests/lifecycle.go, `CheckReady`].
 - `request.made|approved|declined|available`: kinds `ask_made|ask_approved|ask_turned_down|ask_available`;
   `data` holds `ask_id`, `tmdb_id`, and `title_id` when there is no title object (value types
   unconfirmed) [internal/alerts/plugin_events.go:15-80,110-124]. People are never included.

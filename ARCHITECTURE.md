@@ -7,7 +7,7 @@ a port: it dials out to the Discord gateway and long-polls HolyArrs.
 
 ```text
                  +--------------------- features ----------------------+
-                 | linking  dashboard  announce  requests  (vote, fun) |
+                 | linking  dashboard  announce  requests  (fun, vote) |
                  +---------------------------+-------------------------+
                                              | depends only on
                                    +---------v---------+
@@ -48,10 +48,11 @@ Rules:
 | `internal/features/linking` | `/link`, `/unlink`, `/whoami`, `/link-admin`, the link reconcile loop, Linked role, the plugin page, the Home widget |
 | `internal/postergrid` | Draws up to 9 posters as one 3x3 JPEG (900x1338); `Fit` decodes one JPEG, PNG or WebP and scales it to a cell (pictures over 8 megapixels are refused before decoding); draws the title in a cell with no poster |
 | `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up |
-| `internal/features/announce` | New-title posts; ready DMs to whoever asked for the title and has alerts on |
+| `internal/features/announce` | New-title posts, held until the title has a file (`library.add` or the first `library.import`); ready DMs, on `request.available` only, to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
-| `internal/features/vote` (1.1) | `/purge-vote`, ballots, admin confirm, audit log |
-| `internal/features/fun` (1.2) | recaps, leaderboards, movie night, games, roles |
+| `internal/features/fun` (1.1, 1.2) | 1.1: `/random`, weekly recap, `/leaderboard`. 1.2: movie night, trivia, automatic roles |
+| `internal/features/staff` (1.2) | staff alerts channel: download failures, health warnings, titles that need a decision |
+| `internal/features/vote` (1.3) | `/purge-vote`, ballots, admin confirm, audit log |
 
 ## Runtime
 
