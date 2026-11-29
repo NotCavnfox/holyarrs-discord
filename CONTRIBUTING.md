@@ -105,7 +105,7 @@ The maintainer does these. You don't need to.
    builds the plugin itself.
 3. Open a pull request on
    [HolyArrs/HolyArrs-Plugins](https://github.com/HolyArrs/HolyArrs-Plugins) that changes `tag`
-   and `commit` in `catalog/active/discord.json`.
+   and `commit` in `catalog/active/discord.json`, and the commit inside its `icon_url`.
 
 A published tag never moves. A fix always gets a new version.
 
