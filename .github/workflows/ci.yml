@@ -91,6 +91,7 @@ jobs:
             repo: "https://github.com/NotCavnfox/holyarrs-discord",
             tag: "1.0.0",
             commit: $commit,
+            icon_url: "https://raw.githubusercontent.com/NotCavnfox/holyarrs-discord/\($commit)/\($m[0].icon_file)",
             min_app_version: $m[0].min_app_version
           }' > catalogue/catalog/active/discord.json
           cat catalogue/catalog/active/discord.json
