@@ -286,7 +286,7 @@ func (c *Client) once(ctx context.Context, cl call, payload []byte) (*reply, err
 		return nil, err
 	}
 	if int64(len(b)) > limit {
-		return nil, fmt.Errorf("response is larger than %d bytes", limit)
+		return nil, fmt.Errorf("response is larger than %d bytes: %w", limit, core.ErrTooLarge)
 	}
 	return &reply{status: resp.StatusCode, header: resp.Header, body: b}, nil
 }

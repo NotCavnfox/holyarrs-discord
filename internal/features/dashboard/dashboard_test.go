@@ -3,12 +3,16 @@ package dashboard
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"image/png"
 	"strings"
 	"sync"
 	"testing"
@@ -474,9 +478,9 @@ type slowArt struct {
 	enter func()
 }
 
-func (s *slowArt) Thumbnail(ctx context.Context, ref string) ([]byte, string, error) {
+func (s *slowArt) Artwork(ctx context.Context, ref string) ([]byte, string, error) {
 	s.enter()
-	return s.fakeHA.Thumbnail(ctx, ref)
+	return s.fakeHA.Artwork(ctx, ref)
 }
 
 func TestRecreateWhenMessageDeleted(t *testing.T) {
@@ -861,9 +865,10 @@ func TestManualRefreshRecreatesDeletedTile(t *testing.T) {
 	if img := gridImage(t, sends[4]); !cellIsPoster(img, 0) || !cellIsPoster(img, 1) {
 		t.Error("the new tile has no posters")
 	}
-	// The grid is drawn from the small posters only, never the full-size ones.
-	if r.ha.count("artwork") != 4 || r.ha.count("artwork-full") != 0 {
-		t.Errorf("small poster reads = %d, full-size reads = %d", r.ha.count("artwork"), r.ha.count("artwork-full"))
+	// The grid is drawn from the full-size posters; the small copies are
+	// only for a poster too large to use.
+	if r.ha.count("artwork") != 4 || r.ha.count("artwork-small") != 0 {
+		t.Errorf("full-size poster reads = %d, small reads = %d", r.ha.count("artwork"), r.ha.count("artwork-small"))
 	}
 	if rp := r.dc.lastReply(); rp.Kind != "followup" || rp.Msg.Content != "Dashboard refreshed." {
 		t.Fatalf("reply = %+v", rp)
@@ -914,4 +919,87 @@ func TestRunRefreshesOnLinkEvents(t *testing.T) {
 			}
 		})
 	}
+}
+
+// bigPNG is a picture with more pixels than the grid decodes, small in
+// bytes: 4000x2500 is 10 million pixels.
+func bigPNG(t testing.TB) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 4000, 2500))); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestGridFallsBackToSmallPosters(t *testing.T) {
+	r := gridRig(t, 5)
+	small := posterJPEG(t, color.RGBA{0xc0, 0x30, 0x30, 0xff})
+	r.ha.small = map[string][]byte{}
+	r.ha.smallErr = map[string]error{}
+	// 1: too many bytes at full size. 2: too many pixels. Both have a small copy.
+	r.ha.artErr[artRef(1)] = fmt.Errorf("read: %w", core.ErrTooLarge)
+	r.ha.art[artRef(2)] = bigPNG(t)
+	r.ha.small[artRef(1)], r.ha.small[artRef(2)] = small, small
+	// 3: too large at both sizes. 4: not a picture at either size.
+	r.ha.artErr[artRef(3)] = fmt.Errorf("read: %w", core.ErrTooLarge)
+	r.ha.smallErr[artRef(3)] = fmt.Errorf("read: %w", core.ErrTooLarge)
+	r.ha.art[artRef(4)] = []byte("not a picture")
+	r.ha.small[artRef(4)] = []byte("not a picture")
+	// 5 is fine at full size.
+	f := New(r.deps)
+	for i := 0; i < 3; i++ {
+		if err := f.Refresh(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	img := gridImage(t, addedTile(t, r))
+	for i, want := range []bool{true, true, false, false, true} {
+		if got := cellIsPoster(img, i); got != want {
+			t.Errorf("cell %d shows a poster: %v, want %v", i+1, got, want)
+		}
+	}
+	// One pass: none of these is tried again, and the tile is not edited.
+	if full, sm := r.ha.count("artwork"), r.ha.count("artwork-small"); full != 5 || sm != 4 {
+		t.Errorf("full-size reads = %d, small reads = %d, want 5 and 4", full, sm)
+	}
+	if _, edits, _, _, _ := r.dc.snap(); len(edits) != 0 {
+		t.Errorf("%d edits, want none", len(edits))
+	}
+}
+
+// A missing or forbidden full-size poster is not asked for again at the
+// small size: the answer would be the same.
+func TestGridNoSmallReadForMissingPoster(t *testing.T) {
+	r := gridRig(t, 3)
+	delete(r.ha.art, artRef(1))
+	r.ha.artErr[artRef(2)] = fmt.Errorf("no permission: %w", core.ErrForbidden)
+	r.ha.artErr[artRef(3)] = errors.New("connection reset")
+	if err := New(r.deps).Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.ha.count("artwork-small"); got != 0 {
+		t.Errorf("%d small reads, want none", got)
+	}
+}
+
+// A tile drawn by an older version is drawn once more after the update, even
+// though what it shows did not change.
+func TestGridRedrawnAfterDrawingChange(t *testing.T) {
+	// What 1.0 hashed: the message and the grid, no drawing number.
+	if hashTile(core.Message{}, nil) != hashOld(core.Message{}, nil) {
+		t.Error("a text tile's hash changed: every text tile would be edited after the update")
+	}
+	if g := []gridItem{{ID: 1, Title: "T"}}; hashTile(core.Message{}, g) == hashOld(core.Message{}, g) {
+		t.Error("a grid tile's hash did not change: old soft grids would stay")
+	}
+}
+
+func hashOld(m core.Message, grid []gridItem) string {
+	b, _ := json.Marshal(struct {
+		Msg  core.Message
+		Grid []gridItem
+	}{m, grid})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }

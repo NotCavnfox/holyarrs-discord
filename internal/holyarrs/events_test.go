@@ -61,6 +61,7 @@ func TestEvents(t *testing.T) {
 		`{"event":"big","payload":{"data":{"pad":"` + strings.Repeat("b", maxLine-200) + `"}}}`,
 		`{"event":"missed","payload":{"after":4000}}`,
 		`{"event":"download.done","payload":{"artist":{"id":4,"name":"Low"},"data":{"path":"x"}}}`,
+		`{"event":"library.import","payload":{"moment":"library.import","event_kind":"import_done","show":{"id":9,"name":"Dark"},"episodes":[{"season":1,"number":2}]}}`,
 	}
 	go func() {
 		for _, l := range lines {
@@ -95,6 +96,9 @@ func TestEvents(t *testing.T) {
 	}
 	if ev = recv(t, ch); ev.Type != core.EventOther || ev.WireType != "download.done" || ev.TitleID != 4 {
 		t.Errorf("download.done %+v", ev)
+	}
+	if ev = recv(t, ch); ev.Type != core.EventTitleImported || ev.WireType != "library.import" || ev.TitleID != 9 {
+		t.Errorf("library.import %+v", ev)
 	}
 
 	// A second call takes over: the first channel closes, the new one is fed.

@@ -7,7 +7,7 @@ a port: it dials out to the Discord gateway and long-polls HolyArrs.
 
 ```text
                  +--------------------- features ----------------------+
-                 | linking  dashboard  announce  requests  (vote, fun) |
+                 | linking  dashboard  announce  requests  (fun, vote) |
                  +---------------------------+-------------------------+
                                              | depends only on
                                    +---------v---------+
@@ -46,12 +46,13 @@ Rules:
 | `internal/selfcheck` | Read-only startup pass over the `HolyArrs` reads and the Discord probe; one log line per check, counts only |
 | `internal/app` | Event bus (fan-out, drop when slow), interaction router, feature runner, shutdown |
 | `internal/features/linking` | `/link`, `/unlink`, `/whoami`, `/link-admin`, the link reconcile loop, Linked role, the plugin page, the Home widget |
-| `internal/postergrid` | Draws up to 9 posters as one 3x3 JPEG (900x1338); decodes JPEG, PNG and WebP one at a time, refuses pictures over 2 megapixels before decoding, draws the title in a cell with no poster |
+| `internal/postergrid` | Draws up to 9 posters as one 3x3 JPEG (900x1338); `Fit` decodes one JPEG, PNG or WebP and scales it to a cell (pictures over 8 megapixels are refused before decoding); draws the title in a cell with no poster |
 | `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up |
-| `internal/features/announce` | New-title posts; ready DMs to whoever asked for the title and has alerts on |
+| `internal/features/announce` | New-title posts, held until the title has a file (`library.add` or the first `library.import`); ready DMs, on `request.available` only, to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
-| `internal/features/vote` (1.1) | `/purge-vote`, ballots, admin confirm, audit log |
-| `internal/features/fun` (1.2) | recaps, leaderboards, movie night, games, roles |
+| `internal/features/fun` (1.1, 1.2) | 1.1: `/random`, weekly recap, `/leaderboard`. 1.2: movie night, trivia, automatic roles |
+| `internal/features/staff` (1.2) | staff alerts channel: download failures, health warnings, titles that need a decision |
+| `internal/features/vote` (1.3) | `/purge-vote`, ballots, admin confirm, audit log |
 
 ## Runtime
 
@@ -144,10 +145,12 @@ right, top to bottom), so the tile reads without the picture. An empty tile stay
    the saved hash, nothing is read, drawn or uploaded, and no Discord call is made: a tile message
    deleted in Discord is noticed only when the content next changes. `/dashboard refresh` skips
    this check and draws every tile, so it also puts a deleted tile back.
-2. Otherwise each distinct stored poster is read once through `HolyArrs.Thumbnail`: HolyArrs's
-   own 250 px JPEG (`?size=250`), at most 1 MB. A title with no
-   stored poster, a missing or oversized picture, or one that does not decode gets a dark cell
-   with its name. Cells past the last title stay empty.
+2. Otherwise each distinct stored poster is read once through `HolyArrs.Artwork`, at full size
+   (at most 5 MB), and `postergrid.Fit` scales it down to its cell at once, so only cell-sized
+   pictures are kept. A poster over 5 MB or over 8 megapixels, or one that does not decode at
+   full size, is drawn from HolyArrs's own 250 px JPEG (`?size=250`, at most 1 MB) instead. A
+   title with no stored poster, a missing picture, or one that is unusable at both sizes gets a
+   dark cell with its name. Cells past the last title stay empty.
 3. `postergrid.Compose` draws the JPEG (quality 85, well under 1 MB) and the message is edited in
    place. The Discord adapter drops the old attachment on every edit, so there is always one.
 4. A read that failed for a reason that may pass (not "no such picture", not "no permission") is
@@ -176,9 +179,10 @@ right, top to bottom), so the tile reads without the picture. An empty tile stay
   off on 429. Dashboard reads are cached per refresh so tiles share one fetch.
 - Discord: edits to tiles only when the rendered content hash changes.
 - 512 MiB, 1 CPU: no in-memory library copy. Posters are read only when a grid tile changed, 3 at
-  a time, as HolyArrs's 250 px copies (at most 1 MB each, 20 s limit), and decoded and scaled one
-  at a time (2 megapixels at most, checked before decoding). Nine pictures of that largest size
-  peak near 90 MiB of process memory; nine real small posters near 20 MiB.
+  a time, at full size (at most 5 MB each, 20 s limit), and decoded and scaled to a cell one at
+  a time (8 megapixels at most, checked before decoding). One picture of that largest size
+  allocates about 45 MiB (JPEG) to 65 MiB (PNG) while it is scaled; a real 500x750 poster about
+  9 MiB. A scaled cell is 0.5 MiB.
 - No UDP: no voice features.
 
 ## Privacy and safety

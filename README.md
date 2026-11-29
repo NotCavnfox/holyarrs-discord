@@ -48,7 +48,7 @@
 | 🙋 **Requests** | `/search` and `/request` ask for a movie or show as the linked person, under their own limits in HolyArrs. |
 | 📋 **Status** | `/status` shows where your requests stand. |
 | 🔔&nbsp;**Ready&nbsp;pings** | A DM when your request is approved, declined or available. `/privacy alerts:off` turns them off. |
-| 📣&nbsp;**Announcements** | A post in a channel you choose when a title is added. |
+| 📣&nbsp;**Announcements** | A post in a channel you choose when a new title has its first file. |
 | 🏠&nbsp;**Home&nbsp;card** | A Discord card on the HolyArrs Home page with the invite link and how to link. |
 | 🕶️&nbsp;**Privacy&nbsp;first** | Names show next to watch activity only for members who opt in. |
 
@@ -82,7 +82,8 @@ It deletes nothing, and it has no voice features.
     `/privacy show_watching:on`. Everyone else is counted in one closing line without a name.
 
   A title with no stored poster gets a dark cell with its name in it.
-- **Announcements.** A post in a channel you choose when a title is added. More than 5 new titles
+- **Announcements.** A post in a channel you choose when a new title has its first file. A title
+  that is only wanted (an approved request, for example) is not posted until then. More than 5 new titles
   within a minute become one summary post.
 - **Requests.** `/search` and `/request` find a movie or show and request it as the linked person,
   under that person's own limits and approval rules in HolyArrs. `/status` shows where their
@@ -192,7 +193,8 @@ HolyArrs shows these lists before install. The plugin can reach nothing else.
 
 | Event | Why |
 |---|---|
-| `library.add` | New-title posts, the "available" DM, and a tile refresh |
+| `library.add` | New-title posts for a title that already has files, and a tile refresh |
+| `library.import` | New-title posts for a title whose first file has just arrived, and a tile refresh |
 | `request.made` | A tile refresh |
 | `request.approved`, `request.declined` | Keeping `/status` current, the approved and declined DMs, and a tile refresh |
 | `request.available` | The "available" DM, keeping `/status` current, and a tile refresh |
@@ -214,7 +216,7 @@ The plugin keeps small JSON files in its own data folder:
 - The bot token and link codes are never written to disk or to the log. The log holds counts
   only: no Discord ids, no HolyArrs user ids, no channel, role or server ids and no invite link.
 - Nothing is sent anywhere except Discord and your own HolyArrs.
-- Posters in the grid tiles are read from HolyArrs at its small size (250 px) and uploaded to
+- Posters in the grid tiles are read from HolyArrs, scaled down in the bot and uploaded to
   Discord as one picture. The bot
   fetches no picture from any other host. In a new-title post or a search result, a poster that
   HolyArrs holds only as an outside `https` link is passed to Discord as a link, and Discord loads
@@ -248,7 +250,8 @@ The plugin keeps small JSON files in its own data folder:
   cannot be chosen one by one.
 - A tile message deleted in Discord comes back when its content next changes, or at once with
   `/dashboard refresh`.
-- Posters in the grids are HolyArrs's 250 px copies, drawn larger, so they look soft.
+- A stored poster over 5 MB or over 8 megapixels is drawn from HolyArrs's 250 px copy instead, so
+  that one cell looks soft.
 - If Discord cannot be reached at start (or the bot token is wrong), the plugin stays running and
   tries again, waiting up to 2 minutes between tries. The log has one line per failed try.
 - A poster HolyArrs lists but no longer holds also gets a cell with the title's name. HolyArrs
@@ -275,20 +278,32 @@ The plugin keeps small JSON files in its own data folder:
 Planned, and possible with today's HolyArrs API. No dates. Each goal has an issue here; comment or
 react there to say you want it.
 
+The goals are grouped into versions, built in this order. Each version is a
+[milestone](https://github.com/NotCavnfox/holyarrs-discord/milestones) that lists its issues:
+
+| Version | Goals |
+|---|---|
+| [1.0.1](https://github.com/NotCavnfox/holyarrs-discord/milestone/5) | Fix: the "available" DM and the new-title post no longer go out before a file exists. Adds the `library.import` event, so owners approve the update |
+| [1.1.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/1) | Sharper posters, `/random`, weekly recap and `/leaderboard`, and `/status` listing web-app requests once they are approved |
+| [1.2.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/2) | Staff alerts channel (download failures, health warnings, titles that need a decision), then movie night, poster trivia and automatic roles |
+| [1.3.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/3) | Delete vote, alone in its version because it adds the red-warning `library.delete` permission |
+
 | Goal | Notes | Tracking |
 |---|---|---|
 | Weekly recap post, `/leaderboard` | From the per-person watch totals | [#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1) |
 | `/random` | A random title from the library | [#2](https://github.com/NotCavnfox/holyarrs-discord/issues/2) |
+| Staff alerts channel | Download failures, health warnings and titles that need a decision, posted in a staff channel. New events, so owners approve the update | [#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32) |
 | Movie night poll and Discord scheduled event | Library search plus Discord polls | [#3](https://github.com/NotCavnfox/holyarrs-discord/issues/3) |
 | Delete vote (`/purge-vote`) | An admin starts a vote from the clean-up list and confirms the result. Needs the red-warning `library.delete` permission, so it ships as its own version for owners to approve | [#4](https://github.com/NotCavnfox/holyarrs-discord/issues/4) |
 | Poster trivia and automatic roles | Small fun features; roles need Manage Roles in Discord | [#5](https://github.com/NotCavnfox/holyarrs-discord/issues/5) |
-| Sharper posters | Read full-size artwork and scale it down, instead of the 250 px copy | [#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10) |
 
 <a id="nice"></a>
 
 ## 🤝 Nice to haves (need HolyArrs changes)
 
-These cannot be built until HolyArrs offers more to plugins.
+These cannot be built until HolyArrs offers more to plugins. They sit in the
+[Needs HolyArrs](https://github.com/NotCavnfox/holyarrs-discord/milestone/4) milestone with no
+version; each moves to a version once HolyArrs makes it possible.
 
 | Goal | What is missing in HolyArrs | HolyArrs issue | Tracking |
 |---|---|---|---|
@@ -354,6 +369,11 @@ bot token needed). Only counts are logged, never names, titles or ids. `links` f
 
 Versions are plain tags like `1.0.0`, with no `v`. HolyArrs builds the plugin from this source at
 the tagged commit, signs it and hosts it. So a release here carries no binaries, only notes.
+
+A version with new features raises the middle number (`1.1.0`), a version with only fixes the
+last (`1.0.1`). A new red-warning permission or a new host never rides along with other features:
+it gets a version of its own, so owners see exactly what they approve. A version that adds an
+event says so in its notes, because HolyArrs holds the plugin until the owner approves it.
 
 - What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 - Release notes: [GitHub Releases](https://github.com/NotCavnfox/holyarrs-discord/releases).
