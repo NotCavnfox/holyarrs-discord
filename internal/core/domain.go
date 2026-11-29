@@ -121,7 +121,11 @@ type SearchResult struct {
 type EventType string
 
 const (
+	// EventTitleAdded: a title joined the library. It often has no file yet
+	// (an approved request is added as wanted). EventTitleImported: a file
+	// of the title was imported.
 	EventTitleAdded       EventType = "title.added"
+	EventTitleImported    EventType = "title.imported"
 	EventRequestCreated   EventType = "request.created"
 	EventRequestApproved  EventType = "request.approved"
 	EventRequestAvailable EventType = "request.available"

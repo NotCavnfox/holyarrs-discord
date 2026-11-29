@@ -807,3 +807,89 @@ func (e *countingEvents) names() []string {
 	defer e.mu.Unlock()
 	return append([]string(nil), e.subs...)
 }
+
+// A request made in the HolyArrs web app is listed by /status once it is
+// approved: the title is then in the library, and HolyArrs says who asked.
+func TestStatusListsWebAppRequestsOnceApproved(t *testing.T) {
+	r := newRig(core.Config{EnableRequests: true})
+	_ = r.links.Put(core.Link{DiscordID: "d1", UserID: "u1", UserName: "Alice"})
+	_ = r.links.Put(core.Link{DiscordID: "d2", UserID: "u2"})
+	r.ha.titles[7] = core.Title{ID: 7, Name: "Dune_2", Year: 2024, Kind: core.KindMovie}
+	// u1 and u2 asked in the web app; u3 has no link. d2 already has the
+	// request, made through the bot.
+	r.ha.askedBy = map[core.TitleID][]core.UserID{7: {"u1", "u2", "u3"}}
+	f := New(r.deps)
+	f.remember("d2", myRequest{ID: "r9", User: "u2", Name: "Dune_2", Year: 2024, Status: core.RequestPending})
+	ctx := context.Background()
+
+	// Made and declined events name nobody: nothing can be listed from them.
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestCreated, RequestID: "r9"})
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestDeclined, RequestID: "r8", TitleID: 7})
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestApproved, RequestID: "r7"}) // no title yet
+	if got := r.ha.count("askedby"); got != 0 {
+		t.Fatalf("%d asked-by lookups for events that cannot be listed", got)
+	}
+
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestApproved, RequestID: "r9", TitleID: 7})
+	call(t, f, "status", "d1", nil)
+	if e := r.dc.lastReply().Msg.Embeds[0]; e.Description != `**Dune\_2** (2024) · Approved, not on the server yet` || e.Footer != textNotListed {
+		t.Errorf("status after approval = %q footer %q", e.Description, e.Footer)
+	}
+	// The bot-made request of d2 is updated, not listed twice; and only d2,
+	// who asked through the bot, gets the approved DM.
+	if got := f.requestsOf("d2", "u2"); len(got) != 1 || got[0].Status != core.RequestApproved {
+		t.Errorf("d2 = %+v", got)
+	}
+	_, _, dms, _, _ := r.dc.snap()
+	if len(dms) != 1 || dms[0].Channel != "d2" {
+		t.Errorf("DMs = %+v, want one to d2", dms)
+	}
+
+	// Available: the same entry moves on, nothing is added, nobody is told here.
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestAvailable, RequestID: "r9", TitleID: 7})
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestApproved, RequestID: "r9", TitleID: 7}) // a replay
+	got := f.requestsOf("d1", "u1")
+	if len(got) != 1 || got[0].Status != core.RequestAvailable || got[0].ID != "r9" || got[0].TitleID != 7 || got[0].User != "u1" {
+		t.Errorf("d1 after available = %+v", got)
+	}
+	if _, _, dms, _, _ := r.dc.snap(); len(dms) != 1 {
+		t.Errorf("%d DMs, want still 1", len(dms))
+	}
+	// It survives a restart, and belongs to the HolyArrs user it was made as.
+	f2 := New(r.deps)
+	if got := f2.requestsOf("d1", "u1"); len(got) != 1 {
+		t.Errorf("after a restart: %+v", got)
+	}
+	if got := f2.requestsOf("d1", "someone-else"); len(got) != 0 {
+		t.Errorf("listed for another HolyArrs user: %+v", got)
+	}
+}
+
+func TestWebAppRequestFirstSeenWhenAvailable(t *testing.T) {
+	r := newRig(core.Config{EnableRequests: true})
+	_ = r.links.Put(core.Link{DiscordID: "d1", UserID: "u1"})
+	r.ha.askedBy = map[core.TitleID][]core.UserID{7: {"u1"}}
+	f := New(r.deps)
+	ctx := context.Background()
+
+	// HolyArrs is down for the lookup: nothing is listed, nothing breaks.
+	r.ha.askedErr = errors.New("down")
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestAvailable, TitleID: 7})
+	if got := f.requestsOf("d1", "u1"); len(got) != 0 {
+		t.Fatalf("listed without an answer: %+v", got)
+	}
+	r.ha.mu.Lock()
+	r.ha.askedErr = nil
+	r.ha.mu.Unlock()
+
+	// The title's details cannot be read: the entry still shows, without a name.
+	f.handleEvent(ctx, core.Event{Type: core.EventRequestAvailable, TitleID: 7})
+	call(t, f, "status", "d1", nil)
+	want := "Nothing is in progress. Your last available requests:\na title · Available"
+	if e := r.dc.lastReply().Msg.Embeds[0]; e.Description != want {
+		t.Errorf("status = %q", e.Description)
+	}
+	if _, _, dms, _, _ := r.dc.snap(); len(dms) != 0 {
+		t.Errorf("DMs = %+v", dms)
+	}
+}
