@@ -26,6 +26,8 @@ const (
 	// handlerTimeout stays inside the 15 minutes an interaction token lives.
 	handlerTimeout = 14 * time.Minute
 	failTimeout    = 10 * time.Second
+	// closeWait is how long Close waits for running interactions.
+	closeWait = 2 * time.Second
 
 	failText   = "Something went wrong."
 	refuseText = "Only server admins can use this command."
@@ -120,13 +122,28 @@ func (g *Gateway) Open(ctx context.Context, cmds []core.Command, router core.Int
 		_ = g.s.Close()
 		return scrub(mapError(op, err), g.token)
 	}
-	if err := g.s.Open(); err != nil {
-		return fail("connect", err)
+	// discordgo's Open takes no context and can wait over a minute on a slow
+	// network, so a stop must not have to wait for it.
+	opened := make(chan error, 1)
+	go func() { opened <- g.s.Open() }()
+	select {
+	case err := <-opened:
+		if err != nil {
+			return fail("connect", err)
+		}
+	case <-ctx.Done():
+		g.unhandle()
+		g.cancel()
+		go func() {
+			if <-opened == nil {
+				_ = g.s.Close()
+			}
+		}()
+		return ctx.Err()
 	}
-	appID := ""
-	if g.s.State != nil && g.s.State.User != nil {
-		appID = g.s.State.User.ID
-	}
+	// The application id comes from READY. It equals the bot's user id only on
+	// applications made after 2019, so the user id is just the fallback.
+	appID := appIDFrom(g.s.State)
 	if appID == "" {
 		u, err := g.s.User("@me", discordgo.WithContext(ctx))
 		if err != nil {
@@ -147,21 +164,28 @@ func (g *Gateway) Open(ctx context.Context, cmds []core.Command, router core.Int
 // before Open.
 func (g *Gateway) Close() error {
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	if g.closed {
+		g.mu.Unlock()
 		return nil
 	}
 	g.closed = true
 	if g.cancel != nil {
-		g.cancel()
+		g.cancel() // no new interactions are taken from here on
 	}
-	if !g.opened {
+	wasOpen := g.opened
+	g.opened = false
+	unhandle := g.unhandle
+	g.mu.Unlock()
+	if !wasOpen {
 		return nil
 	}
-	g.opened = false
-	if g.unhandle != nil {
-		g.unhandle()
+	if unhandle != nil {
+		unhandle()
 	}
+	// Let interactions already running send their reply, within reason:
+	// HolyArrs kills the plugin 5 s after SIGTERM. The lock is not held
+	// here, because replying takes it.
+	g.waitHandlers(closeWait)
 	if err := g.s.Close(); err != nil {
 		return scrub(fmt.Errorf("discord close: %w", err), g.token)
 	}
@@ -170,6 +194,12 @@ func (g *Gateway) Close() error {
 
 // dispatch routes one interaction to its handler in a new goroutine.
 func (g *Gateway) dispatch(i *discordgo.Interaction) {
+	// Commands are registered on one server only, but a bot invited elsewhere
+	// still gets button presses from old messages there. Those are ignored.
+	if i.GuildID != "" && i.GuildID != g.guildID {
+		g.log.Info("interaction from another server ignored")
+		return
+	}
 	in, ok := toInteraction(i, g.adminRoleID)
 	if !ok {
 		return
@@ -208,13 +238,46 @@ func (g *Gateway) dispatch(i *discordgo.Interaction) {
 	g.wg.Add(1)
 	go func() {
 		defer g.wg.Done()
-		ctx, cancel := context.WithTimeout(base, handlerTimeout)
+		// A started interaction is not cut off by a stop: Close waits a little
+		// for it, so a /request that HolyArrs accepted still gets its reply.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(base), handlerTimeout)
 		defer cancel()
 		if err := safely(ctx, handle, in); err != nil {
 			g.log.Error("interaction failed", "interaction", name, "err", err)
 			g.notify(in, failText)
 		}
 	}()
+}
+
+// appIDFrom returns the application id READY gave, or the bot's user id when
+// READY had none. The two are the same only for applications made after 2019.
+func appIDFrom(st *discordgo.State) string {
+	if st == nil {
+		return ""
+	}
+	if a := st.Application; a != nil && a.ID != "" {
+		return a.ID
+	}
+	if st.User != nil {
+		return st.User.ID
+	}
+	return ""
+}
+
+// waitHandlers waits up to d for running interaction handlers.
+func (g *Gateway) waitHandlers(d time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		g.wg.Wait()
+		close(done)
+	}()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+		g.log.Warn("interactions still running at shutdown", "waited", d)
+	}
 }
 
 // safely runs a handler and turns a panic into an error.

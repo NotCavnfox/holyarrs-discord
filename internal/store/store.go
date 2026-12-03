@@ -121,6 +121,23 @@ func (s *Store) Save(name string, v any) error {
 	return nil
 }
 
+// SetAside renames <name>.json to <name>.json.bad, replacing an older .bad
+// copy, so a document that cannot be read stops blocking the start but stays
+// on disk for a look. A missing file is not an error.
+func (s *Store) SetAside(name string) error {
+	path, err := s.path(name)
+	if err != nil {
+		return err
+	}
+	l := s.lock(name)
+	l.Lock()
+	defer l.Unlock()
+	if err := os.Rename(path, path+".bad"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("store: set aside %s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
 func (s *Store) path(name string) (string, error) {
 	if name == "" {
 		return "", errors.New("store: empty document name")

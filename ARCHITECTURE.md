@@ -67,7 +67,9 @@ Rules:
    with backoff; it never takes the others down.
 4. Slash commands go to the owning `Command.Handle`. Button presses go to the feature named by
    the `CustomID` prefix (`"<feature>:<action>[:<arg>]"`).
-5. On SIGTERM or stdin close: cancel the context, wait up to 10 s, save state, close Discord, exit 0.
+5. On SIGTERM or stdin close: cancel the context, wait up to 2 s for features, give running
+   interactions up to 2 s to reply, save state, close Discord, exit 0. HolyArrs kills the plugin
+   5 s after SIGTERM.
 
 ## State (plugin data folder)
 
@@ -76,7 +78,7 @@ Rules:
 | `links.json` | links | Discord id, HolyArrs user id and name, privacy flag, `alerts_off` (written only when alerts are off, so older files read as on) |
 | `pending.json` | linking | Discord id and expiry of each code that is waiting to be typed (never the code) |
 | `tiles.json` | dashboard | message id per tile, last content hash, poster retry count |
-| `announced.json` | announce | announced and pinged keys (dedupe across restarts) |
+| `announced.json` | announce | ids of every title already in the library or posted (never trimmed; seeded from the library on first start), plus the last 500 ready-DM keys |
 | `myrequests.json` | requests | requests made through the bot, and web-app requests found once approved, per member, each with the HolyArrs user it was made as; a member's entries go when their link goes |
 | `recap.json` | fun | when the week began and each person's plays at that moment, keyed by HolyArrs user id or a hash of a media-server account name |
 | `votes.json` | vote | open and closed ballots |

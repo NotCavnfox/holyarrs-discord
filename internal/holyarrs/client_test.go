@@ -940,3 +940,33 @@ func TestServePagesBackoffCap(t *testing.T) {
 		t.Errorf("waits %s", got)
 	}
 }
+
+func TestRecentlyWatchedFanOut(t *testing.T) {
+	var running, peak atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/library/watched-cleanup", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("people") {
+			n := running.Add(1)
+			defer running.Add(-1)
+			for {
+				p := peak.Load()
+				if n <= p || peak.CompareAndSwap(p, n) {
+					break
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		people := []any{}
+		for i := 0; i < 10; i++ {
+			people = append(people, map[string]any{"key": fmt.Sprintf("1:%d", i), "name": "p"})
+		}
+		writeJSON(w, 200, map[string]any{"enabled": true, "days": 0, "people": people, "found": []any{}})
+	})
+	c, _ := newTest(t, mux)
+	if _, err := c.RecentlyWatched(context.Background(), 10); err != nil {
+		t.Fatal(err)
+	}
+	if p := peak.Load(); p > watchFanOut || p < 2 {
+		t.Errorf("per-account reads at once: %d, want 2..%d", p, watchFanOut)
+	}
+}

@@ -36,6 +36,17 @@ All notable changes to this plugin are listed here. The format follows
 
 ### Fixed
 
+- Events that HolyArrs replays after a restart (up to 1000) are no longer dropped while Discord
+  is still connecting. Each feature now holds 2048 instead of 256.
+- A command that is running when the plugin stops still gets its reply, and a stop during a slow
+  Discord connect no longer hangs until HolyArrs kills the plugin.
+- Bots on Discord applications made before 2019, whose application id differs from the bot's user
+  id, can register their commands.
+- A `links.json` that cannot be read no longer stops the plugin for good. It is set aside as
+  `links.json.bad` and the links come back from HolyArrs.
+- Recently watched reads at most 3 accounts at a time, so `/search` and `/link` are not held up.
+- The log warns when HolyArrs had to drop events while the plugin was stopped.
+- Button presses from another Discord server the bot was invited to are ignored.
 - A new episode of a show that was already in the library is no longer posted as a new title.
   On its first start after the update the bot notes every title in the library once, and it no
   longer forgets which titles it posted when many "available" messages go out.
