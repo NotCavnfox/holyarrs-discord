@@ -313,7 +313,7 @@ func recapMessage(added []core.Title, more bool, week []row, links core.Links, w
 }
 
 // handleLeaderboard answers /leaderboard, privately: the top watchers of the
-// week or of all time, and where the caller stands.
+// week or of all time, and the caller's own plays.
 func (f *Feature) handleLeaderboard(ctx context.Context, in *core.Interaction) error {
 	allTime := in.Options["period"] == "all"
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
@@ -354,11 +354,14 @@ func (f *Feature) handleLeaderboard(ctx context.Context, in *core.Interaction) e
 	return f.d.DC.FollowUp(ctx, in, clampMessage(core.Message{Embeds: []core.Embed{e}}), true)
 }
 
-// standing is the caller's own place, shown only to them.
+// standing is the caller's own plays, shown only to them. It gives no place:
+// the named rows are numbered among themselves, and a true rank would tell
+// the caller how many unnamed people watched more than they did, which the
+// closing line keeps to itself.
 func standing(rows []row, user core.UserID) string {
-	for i, r := range rows {
+	for _, r := range rows {
 		if r.user == user && user != "" {
-			return fmt.Sprintf("You are number %d with %s.", i+1, plays(r.plays))
+			return fmt.Sprintf("You have %s.", plays(r.plays))
 		}
 	}
 	return "You have no plays here yet."

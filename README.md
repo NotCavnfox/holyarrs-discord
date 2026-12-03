@@ -92,7 +92,7 @@ It deletes nothing, and it has no voice features.
 - **Random pick.** `/random` replies in the channel with one random movie or show from the
   library that has files, with its poster. `kind:movie` or `kind:show` narrows it.
 - **Leaderboard.** `/leaderboard` shows who watched the most this week or of all time, and your
-  own place. Only members who opted in with `/privacy show_watching:on` are named; everyone else
+  own plays. Only members who opted in with `/privacy show_watching:on` are named; everyone else
   is counted without a name.
 - **Weekly recap.** Once a week, a post in the announcements channel with the titles that arrived
   and the week's top watchers, under the same naming rule. Nothing is posted in a week with no
@@ -142,7 +142,7 @@ and choose Copy ID.
 | `/status` | Linked | Shows your requests that are in progress, each with its state. With none in progress, your last 3 available requests. A request made in the HolyArrs web app is listed once it is approved |
 | `/random` | Everyone | Picks a random movie or show that is in the library, and shows it to the channel |
 | `/random kind:<movie/show>` | Everyone | The same, only movies or only shows |
-| `/leaderboard` | Everyone | Shows the top watchers of this week, and your own place if you are linked |
+| `/leaderboard` | Everyone | Shows the top watchers of this week, and your own plays if you are linked |
 | `/leaderboard period:<week/all>` | Everyone | The same for this week or for all time |
 | `/dashboard refresh` | Admin | Redraws every tile now, and makes a new message for a tile that was deleted |
 | `/link-admin list` | Admin | Shows who is linked |
