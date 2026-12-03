@@ -34,6 +34,12 @@ All notable changes to this plugin are listed here. The format follows
   ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
 - The `drew tile` log line says `small` for posters drawn from the small copy.
 
+### Fixed
+
+- After the Home card failed to update and the number of linked members went back to what the
+  card showed, the bot woke about a thousand times a second until the number changed again or
+  the plugin was restarted.
+
 ## [1.0.1] - 2026-11-29
 
 ### Changed

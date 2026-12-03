@@ -178,3 +178,31 @@ func TestHomeWidgetOff(t *testing.T) {
 		t.Fatalf("widget published %d times while turned off", n)
 	}
 }
+
+// A failed publish, then a link count that goes back to what the card shows:
+// the card is right again, so the retry wait must go too. Left set, it lies
+// in the past once it ends and Run's timer drops to a millisecond, a spin.
+func TestSyncWidgetClearsRetryWhenCountReturns(t *testing.T) {
+	r := widgetRig(t)
+	f := r.f
+	f.WidgetRetry = time.Minute
+	f.syncWidget(context.Background())
+	if f.widgetSent != 0 {
+		t.Fatalf("sent = %d, want the card with no links", f.widgetSent)
+	}
+
+	r.ha.SetErr("SetHomeWidget", errors.New("widget route down"))
+	r.put(t, core.Link{DiscordID: dA, UserID: "7", UserName: "Kim"})
+	f.syncWidget(context.Background())
+	if f.widgetAfter.IsZero() {
+		t.Fatal("no retry wait after a failed publish")
+	}
+
+	if err := r.lk.Remove(dA); err != nil {
+		t.Fatal(err)
+	}
+	f.syncWidget(context.Background())
+	if !f.widgetAfter.IsZero() || f.widgetWait != 0 {
+		t.Errorf("retry kept after the count went back: after %v, wait %v", f.widgetAfter, f.widgetWait)
+	}
+}

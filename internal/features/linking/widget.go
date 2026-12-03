@@ -50,7 +50,14 @@ func (f *Feature) syncWidget(ctx context.Context) {
 		return
 	}
 	n := len(f.d.Links.All())
-	if n == f.widgetSent || time.Now().Before(f.widgetAfter) {
+	if n == f.widgetSent {
+		// The card is right again (a failed change was undone), so any
+		// retry wait is over too. Left set, it would pass and keep Run's
+		// timer at its floor.
+		f.widgetWait, f.widgetAfter = 0, time.Time{}
+		return
+	}
+	if time.Now().Before(f.widgetAfter) {
 		return
 	}
 	if err := f.d.HA.SetHomeWidget(ctx, homeCard(f.d.Cfg.InviteURL, n)); err != nil {
