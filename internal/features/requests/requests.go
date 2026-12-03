@@ -27,7 +27,10 @@ const (
 	maxStored    = 50 // requests remembered per member
 	defaultTTL   = 15 * time.Minute
 	defaultCache = 500
-	colorInfo    = 0x5865F2
+	// maxQueue caps the events waiting for the worker. A replay burst of a
+	// thousand events fits; beyond the cap the newest are dropped and logged.
+	maxQueue  = 2000
+	colorInfo = 0x5865F2
 
 	textNotLinked = "You haven't linked your HolyArrs account yet. Run /link to connect it, then try again."
 	textLimit     = "You've reached your request limit."
@@ -76,6 +79,14 @@ type Feature struct {
 
 	// events is subscribed in New so nothing published before Run is lost.
 	events <-chan core.Event
+
+	// The receive goroutine only moves events from the bus into inbox; the
+	// Run goroutine (the worker) handles them, with the HolyArrs and Discord
+	// calls that takes, so a slow HolyArrs never backs up the bus.
+	qmu     sync.Mutex
+	inbox   []core.Event
+	dropped int           // events lost since the queue was last below the cap
+	wake    chan struct{} // tells the worker the queue is not empty
 }
 
 // New builds the requests feature.
@@ -86,7 +97,8 @@ func New(d core.Deps) *Feature {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
-	f := &Feature{d: d, ttl: defaultTTL, maxCache: defaultCache, newKey: randomKey, cache: map[string]cacheEntry{}}
+	f := &Feature{d: d, ttl: defaultTTL, maxCache: defaultCache, newKey: randomKey, cache: map[string]cacheEntry{},
+		wake: make(chan struct{}, 1)}
 	if d.Events != nil {
 		f.events = d.Events.Subscribe(f.Name())
 	}
@@ -102,24 +114,107 @@ func randomKey() string {
 func (f *Feature) Name() string { return featureName }
 
 // Run keeps the stored requests up to date from request events and drops a
-// member's requests when their link goes.
+// member's requests when their link goes. Events are taken off the bus at
+// once and queued; the loop below handles them one at a time, in order.
 func (f *Feature) Run(ctx context.Context) error {
 	if f.events == nil {
 		<-ctx.Done()
 		return nil
 	}
-	events := f.events
+	received := make(chan struct{})
+	go func() {
+		defer close(received)
+		f.receive(ctx)
+	}()
+	defer func() { <-received }()
+	f.signal() // events queued before a restart
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case ev, ok := <-events:
-			if !ok {
-				<-ctx.Done()
-				return nil
+		case <-f.wake:
+			if ev, ok := f.pop(); ok {
+				f.handleEvent(ctx, ev)
 			}
-			f.handleEvent(ctx, ev)
 		}
+	}
+}
+
+// receive moves events from the bus into the queue until ctx ends or the bus
+// closes. It never calls HolyArrs or Discord.
+func (f *Feature) receive(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-f.events:
+			if !ok {
+				return
+			}
+			f.enqueue(ev)
+		}
+	}
+}
+
+// enqueue adds an event handleEvent acts on. Over maxQueue the event is
+// dropped; that is logged once per overflow.
+func (f *Feature) enqueue(ev core.Event) {
+	switch ev.Type {
+	case core.EventLinkRemoved, core.EventRequestApproved, core.EventRequestDeclined, core.EventRequestAvailable:
+	default:
+		return
+	}
+	f.qmu.Lock()
+	if len(f.inbox) >= maxQueue {
+		f.dropped++
+		first := f.dropped == 1
+		f.qmu.Unlock()
+		if first {
+			f.d.Log.Warn("requests: event queue is full, dropping events", "cap", maxQueue)
+		}
+		return
+	}
+	f.inbox = append(f.inbox, ev)
+	f.qmu.Unlock()
+	f.signal()
+}
+
+// pop takes the oldest queued event and wakes the worker again when more wait.
+func (f *Feature) pop() (core.Event, bool) {
+	f.qmu.Lock()
+	if len(f.inbox) == 0 {
+		f.qmu.Unlock()
+		return core.Event{}, false
+	}
+	ev := f.inbox[0]
+	f.inbox[0] = core.Event{}
+	f.inbox = f.inbox[1:]
+	more := len(f.inbox) > 0
+	if !more {
+		f.inbox = nil // let the burst's backing array go
+	}
+	dropped := f.dropped
+	f.dropped = 0
+	f.qmu.Unlock()
+	if dropped > 0 {
+		f.d.Log.Warn("requests: event queue has room again", "dropped", dropped)
+	}
+	if more {
+		f.signal()
+	}
+	return ev, true
+}
+
+func (f *Feature) queued() int {
+	f.qmu.Lock()
+	defer f.qmu.Unlock()
+	return len(f.inbox)
+}
+
+func (f *Feature) signal() {
+	select {
+	case f.wake <- struct{}{}:
+	default:
 	}
 }
 
