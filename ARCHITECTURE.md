@@ -67,7 +67,9 @@ Rules:
    with backoff; it never takes the others down.
 4. Slash commands go to the owning `Command.Handle`. Button presses go to the feature named by
    the `CustomID` prefix (`"<feature>:<action>[:<arg>]"`).
-5. On SIGTERM or stdin close: cancel the context, wait up to 10 s, save state, close Discord, exit 0.
+5. On SIGTERM or stdin close: cancel the context, wait up to 2 s for features, give running
+   interactions up to 2 s to reply, save state, close Discord, exit 0. HolyArrs kills the plugin
+   5 s after SIGTERM.
 
 ## State (plugin data folder)
 
