@@ -1030,3 +1030,31 @@ func TestUpcomingDayOnlyReleases(t *testing.T) {
 		t.Errorf("a day dropped before it was over in America: %q", e.Description)
 	}
 }
+
+// A season dropped in one day takes one cell, not all nine.
+func TestUpcomingCollapsesASeasonDrop(t *testing.T) {
+	now := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
+	drop := now.Add(16 * time.Hour) // the 4th, 07:00 UTC
+	show := core.Title{ID: 4, Name: "The Show", Kind: core.KindShow, Artwork: "/api/v1/artwork/show.jpg"}
+	var cs []core.CalendarItem
+	for i := 8; i >= 1; i-- { // out of order on purpose
+		cs = append(cs, core.CalendarItem{Title: show, Label: fmt.Sprintf("S02E%02d · Part %d", i, i), Date: drop})
+	}
+	other := core.Title{ID: 5, Name: "Other", Kind: core.KindShow}
+	cs = append(cs,
+		core.CalendarItem{Title: other, Label: "S01E01", Date: drop.Add(time.Hour)},
+		core.CalendarItem{Title: other, Label: "S01E03", Date: drop.Add(2 * time.Hour)},
+		core.CalendarItem{Title: other, Label: "S01E04", Date: drop.Add(24 * time.Hour)}, // the next day: its own cell
+		core.CalendarItem{Title: core.Title{ID: 6, Name: "Film", Kind: core.KindMovie}, Date: drop},
+	)
+	e, grid := renderUpcoming(cs, now)
+	want := fmt.Sprintf("1\\. **The Show** · S02E01–E08 · <t:%[1]d:R>\n2\\. **Film** · <t:%[1]d:R>\n"+
+		"3\\. **Other** · 2 episodes · <t:%[2]d:R>\n4\\. **Other** · S01E04 · <t:%[3]d:R>",
+		drop.Unix(), drop.Add(time.Hour).Unix(), drop.Add(24*time.Hour).Unix())
+	if e.Description != want {
+		t.Errorf("coming up:\n%s\nwant:\n%s", e.Description, want)
+	}
+	if len(grid) != 4 || grid[0].ID != 4 || grid[1].ID != 6 || grid[2].ID != 5 || grid[3].ID != 5 {
+		t.Errorf("grid = %+v", grid)
+	}
+}

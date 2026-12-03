@@ -34,6 +34,8 @@ All notable changes to this plugin are listed here. The format follows
   update. A poster over 5 MB or 8 megapixels still uses the small copy.
   ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
 - The `drew tile` log line says `small` for posters drawn from the small copy.
+- Coming up: episodes of one show out on the same day share one cell and one line
+  (`S02E01–E08`), so a season released at once no longer fills the whole grid.
 
 ### Fixed
 

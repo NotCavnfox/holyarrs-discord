@@ -672,26 +672,48 @@ func renderTop(ps []core.PersonWatch, links core.Links) core.Embed {
 
 // renderUpcoming is the Coming up tile: the next gridCells releases as a
 // numbered list with their dates, and the same order for the poster grid.
+// Episodes of one show on the same day (UTC) share a line and a cell, so a
+// season dropped at once does not fill the grid.
 func renderUpcoming(cs []core.CalendarItem, now time.Time) (core.Embed, []gridItem) {
 	cs = append([]core.CalendarItem(nil), cs...)
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Date.Before(cs[j].Date) })
-	var lines []string
-	var grid []gridItem
+	type entry struct {
+		c      core.CalendarItem // the first release of the line
+		labels []string          // every episode label on the line
+	}
+	var entries []entry
+	same := map[string]int{} // show and day -> index in entries
 	for _, c := range cs {
-		if len(lines) == gridCells {
-			break
-		}
-		day := dayOnly(c)
 		// Keep things releasing today even if the hour has passed, and a
 		// day until it is over everywhere.
-		if (day && !now.Before(c.Date.Add(36*time.Hour))) || (!day && c.Date.Before(now.Add(-12*time.Hour))) {
+		if day := dayOnly(c); (day && !now.Before(c.Date.Add(36*time.Hour))) || (!day && c.Date.Before(now.Add(-12*time.Hour))) {
 			continue
 		}
-		l := fmt.Sprintf("%d\\. %s", len(lines)+1, titleLabel(c.Title.Name, c.Title.Year))
-		if c.Label != "" {
-			l += " · " + safeName(c.Label)
+		key := ""
+		if c.Title.Kind == core.KindShow && c.Title.ID != 0 {
+			key = fmt.Sprintf("%d %s", c.Title.ID, c.Date.UTC().Format(time.DateOnly))
+			if i, ok := same[key]; ok {
+				entries[i].labels = append(entries[i].labels, c.Label)
+				continue
+			}
 		}
-		if day {
+		if len(entries) == gridCells {
+			continue // full, but a later episode may still join a line
+		}
+		if key != "" {
+			same[key] = len(entries)
+		}
+		entries = append(entries, entry{c: c, labels: []string{c.Label}})
+	}
+	lines := make([]string, 0, len(entries))
+	grid := make([]gridItem, 0, len(entries))
+	for i, e := range entries {
+		c := e.c
+		l := fmt.Sprintf("%d\\. %s", i+1, titleLabel(c.Title.Name, c.Title.Year))
+		if label := episodesLabel(e.labels); label != "" {
+			l += " · " + safeName(label)
+		}
+		if dayOnly(c) {
 			l += " · " + dayTime(c.Date)
 		} else {
 			l += " · " + relTime(c.Date)
@@ -700,6 +722,33 @@ func renderUpcoming(cs []core.CalendarItem, now time.Time) (core.Embed, []gridIt
 		grid = append(grid, gridItem{ID: c.Title.ID, Title: c.Title.Name, Artwork: c.Title.Artwork})
 	}
 	return core.Embed{Title: "Coming up", Description: body(lines)}, grid
+}
+
+// episodesLabel is the label of one line: the release's own label, or for
+// several episodes their range ("S02E01–E08") when they run on in one
+// season, else how many there are.
+func episodesLabel(labels []string) string {
+	if len(labels) == 1 {
+		return labels[0]
+	}
+	nums := make([]int, 0, len(labels))
+	season := -1
+	for _, l := range labels {
+		var s, e int
+		// The client writes "S02E05", maybe followed by " · <name>".
+		if n, _ := fmt.Sscanf(l, "S%dE%d", &s, &e); n != 2 || (season >= 0 && s != season) {
+			return fmt.Sprintf("%d episodes", len(labels))
+		}
+		season = s
+		nums = append(nums, e)
+	}
+	sort.Ints(nums)
+	for i := 1; i < len(nums); i++ {
+		if nums[i] != nums[i-1]+1 {
+			return fmt.Sprintf("%d episodes", len(labels))
+		}
+	}
+	return fmt.Sprintf("S%02dE%02d–E%02d", season, nums[0], nums[len(nums)-1])
 }
 
 // dayOnly says a release has a day but no time. HolyArrs sends such a date
