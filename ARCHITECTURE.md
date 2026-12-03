@@ -47,7 +47,7 @@ Rules:
 | `internal/app` | Event bus (fan-out, drop when slow), interaction router, feature runner, shutdown |
 | `internal/features/linking` | `/link`, `/unlink`, `/whoami`, `/link-admin`, the link reconcile loop, Linked role, the plugin page, the Home widget |
 | `internal/postergrid` | Draws up to 9 posters as one 3x3 JPEG (900x1338); `Fit` decodes one JPEG, PNG or WebP and scales it to a cell (pictures over 8 megapixels are refused before decoding); draws the title in a cell with no poster |
-| `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up |
+| `internal/features/dashboard` | Self-updating tiles: one pinned message per tile, edited in place; the poster grids of Recently added and Coming up; Leaving soon, not made on a HolyArrs without that list |
 | `internal/features/announce` | New-title posts, held until the title has a file (`library.add` or the first `library.import`); ready DMs, on `request.available` only, to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
 | `internal/features/fun` | `/random`: keeps the ids and kinds of the library's movies and shows for 10 minutes, and looks up at most 5 picks to find one with files. `/leaderboard` and the weekly recap: reads the watch totals every 30 minutes, keeps each person's plays at the start of the week, posts the recap when the week ends |

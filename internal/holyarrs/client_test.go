@@ -689,6 +689,60 @@ func TestUpcoming(t *testing.T) {
 	}
 }
 
+// GET /library/leaving-soon (HolyArrs 1.3.18) lists the titles clean-up
+// rules picked, soonest first. An older HolyArrs has no such route.
+func TestLeavingSoon(t *testing.T) {
+	status, body := 200, `{"titles":[
+		{"id":12,"kind":"show","name":"Dark","bytes":5000,"why":["Watched by everyone"],"leaves_at":"2026-12-09T00:00:00Z"},
+		{"id":"7","kind":"movie","name":"Dune","year":2021,"bytes":"4000","why":[],"leaves_at":"2026-12-05T00:00:00Z"},
+		{"kind":"movie","name":"No id","leaves_at":"2026-12-01T00:00:00Z"}]}`
+	c, _ := newTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/library/leaving-soon" || r.URL.RawQuery != "" {
+			t.Errorf("leaving soon: %s %s?%s", r.Method, r.URL.Path, r.URL.RawQuery)
+		}
+		if status != 200 {
+			fail(w, status, body)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	ctx := context.Background()
+	got, err := c.LeavingSoon(ctx)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got[0].Title.ID != 7 || got[0].Title.Name != "Dune" || got[0].Title.Year != 2021 || got[0].Title.Kind != core.KindMovie ||
+		got[0].Bytes != 4000 || !got[0].LeavesAt.Equal(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("first %+v", got[0])
+	}
+	if got[1].Title.ID != 12 || got[1].Title.Kind != core.KindShow {
+		t.Errorf("second %+v", got[1])
+	}
+
+	body = `{"titles":[]}`
+	if got, err := c.LeavingSoon(ctx); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("empty: %+v %v", got, err)
+	}
+	// An answer without the list is not this route answering.
+	body = `{"something":"else"}`
+	if _, err := c.LeavingSoon(ctx); !errors.Is(err, core.ErrUnsupported) {
+		t.Errorf("no list: %v", err)
+	}
+	for _, tc := range []struct {
+		status int
+		msg    string
+	}{{404, "404 page not found"}, {405, "method not allowed"}, {403, "plugins can't use this route"}} {
+		status, body = tc.status, tc.msg
+		if _, err := c.LeavingSoon(ctx); !errors.Is(err, core.ErrUnsupported) {
+			t.Errorf("%d: %v", tc.status, err)
+		}
+	}
+	status, body = 403, "this plugin was not given the library.read permission"
+	if _, err := c.LeavingSoon(ctx); !errors.Is(err, core.ErrForbidden) || errors.Is(err, core.ErrUnsupported) {
+		t.Errorf("missing scope: %v", err)
+	}
+}
+
 func TestAskedByBatches(t *testing.T) {
 	var sizes []int
 	c, _ := newTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

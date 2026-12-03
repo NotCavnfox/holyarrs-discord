@@ -45,7 +45,12 @@ const (
 	tileWatched  = "watched"
 	tileTop      = "top"
 	tileUpcoming = "upcoming"
+	tileLeaving  = "leaving"
 )
+
+// errNoTile means the tile is not shown at all: HolyArrs has nothing to fill
+// it with (the Leaving soon list before HolyArrs 1.3.18). It is not an error.
+var errNoTile = errors.New("tile not offered by this HolyArrs")
 
 type tileState struct {
 	MessageID string `json:"message_id"`
@@ -80,6 +85,10 @@ type Feature struct {
 
 	// events is subscribed in New so nothing published before Run is lost.
 	events <-chan core.Event
+
+	// noLeaving notes that the "Leaving soon needs a newer HolyArrs" line
+	// was logged, so it is logged once per start; guarded by mu.
+	noLeaving bool
 }
 
 // New builds the dashboard feature.
@@ -263,6 +272,20 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 			e, grid := renderUpcoming(cs, now)
 			return e, grid, nil
 		}},
+		{tileLeaving, func() (core.Embed, []gridItem, error) {
+			ls, err := f.d.HA.LeavingSoon(ctx)
+			if errors.Is(err, core.ErrUnsupported) {
+				if !f.noLeaving {
+					f.noLeaving = true
+					f.d.Log.Info("dashboard: Leaving soon needs HolyArrs 1.3.18 or newer; tile not shown")
+				}
+				return core.Embed{}, nil, errNoTile
+			}
+			if err != nil {
+				return core.Embed{}, nil, err
+			}
+			return renderLeaving(ls), nil, nil
+		}},
 	}
 
 	var errs []error
@@ -273,6 +296,9 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 			break
 		}
 		e, grid, err := t.render()
+		if errors.Is(err, errNoTile) {
+			continue
+		}
 		if err != nil {
 			f.d.Log.Warn("dashboard: render tile", "tile", t.key, "err", err)
 			errs = append(errs, fmt.Errorf("tile %s: %w", t.key, err))
@@ -664,6 +690,34 @@ func renderTop(ps []core.PersonWatch, links core.Links) core.Embed {
 		lines = append(lines, l)
 	}
 	e := core.Embed{Title: "Top watchers", Description: "Nothing yet"}
+	if len(lines) > 0 {
+		e.Description = joinLines(lines, maxEmbedDesc)
+	}
+	return e
+}
+
+// renderLeaving is the Leaving soon tile: the tileRows titles clean-up rules
+// remove first, each with when it goes, and how many more follow.
+func renderLeaving(ls []core.LeavingTitle) core.Embed {
+	ls = append([]core.LeavingTitle(nil), ls...)
+	sort.SliceStable(ls, func(i, j int) bool { return ls[i].LeavesAt.Before(ls[j].LeavesAt) })
+	more := 0
+	if len(ls) > tileRows {
+		more = len(ls) - tileRows
+		ls = ls[:tileRows]
+	}
+	lines := make([]string, 0, len(ls)+1)
+	for _, l := range ls {
+		line := titleLabel(l.Title.Name, l.Title.Year)
+		if !l.LeavesAt.IsZero() {
+			line += " · " + relTime(l.LeavesAt)
+		}
+		lines = append(lines, line)
+	}
+	if more > 0 {
+		lines = append(lines, fmt.Sprintf("and %d more", more))
+	}
+	e := core.Embed{Title: "Leaving soon", Description: "Nothing is leaving soon."}
 	if len(lines) > 0 {
 		e.Description = joinLines(lines, maxEmbedDesc)
 	}

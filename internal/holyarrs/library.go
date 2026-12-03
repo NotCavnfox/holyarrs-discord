@@ -316,6 +316,44 @@ func (c *Client) RecentlyWatched(ctx context.Context, limit int) ([]core.Watched
 	return out, nil
 }
 
+// LeavingSoon reads the Leaving soon list (HolyArrs 1.3.18): the titles
+// clean-up rules picked, with the day each leaves, soonest first. It is
+// only a list; the rules preview, which acts, is never called. An older
+// HolyArrs has no such route: that comes back as core.ErrUnsupported.
+func (c *Client) LeavingSoon(ctx context.Context) ([]core.LeavingTitle, error) {
+	cl := call{method: http.MethodGet, path: "/api/v1/library/leaving-soon"}
+	rep, err := c.do(ctx, cl)
+	if err != nil {
+		return nil, unsupported(err)
+	}
+	var out struct {
+		Titles *[]struct {
+			ID       flexInt  `json:"id"`
+			Kind     string   `json:"kind"`
+			Name     string   `json:"name"`
+			Year     flexInt  `json:"year"`
+			Bytes    flexInt  `json:"bytes"`
+			LeavesAt flexTime `json:"leaves_at"`
+		} `json:"titles"`
+	}
+	if err := c.decode(cl, rep, &out); err != nil {
+		return nil, err
+	}
+	if out.Titles == nil {
+		return nil, c.fail(cl, fmt.Errorf("the answer holds no list of titles: %w", core.ErrUnsupported))
+	}
+	list := make([]core.LeavingTitle, 0, len(*out.Titles))
+	for _, t := range *out.Titles {
+		if t.ID <= 0 {
+			continue
+		}
+		list = append(list, core.LeavingTitle{Bytes: int64(t.Bytes), LeavesAt: t.LeavesAt.Time,
+			Title: core.Title{ID: core.TitleID(t.ID), Name: t.Name, Year: int(t.Year), Kind: mapKind(t.Kind)}})
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].LeavesAt.Before(list[j].LeavesAt) })
+	return list, nil
+}
+
 // Upcoming lists the calendar from today (UTC) for days days, soonest first.
 func (c *Client) Upcoming(ctx context.Context, days int) ([]core.CalendarItem, error) {
 	days = min(max(days, 1), 366)

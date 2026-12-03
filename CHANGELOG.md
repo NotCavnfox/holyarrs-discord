@@ -31,6 +31,10 @@ All notable changes to this plugin are listed here. The format follows
   shown for typing. Needs HolyArrs 1.3.18; an older HolyArrs gets the code alone. Linking from
   My account with Discord sign-in still needs HolyArrs changes.
   ([#6](https://github.com/NotCavnfox/holyarrs-discord/issues/6))
+- Leaving soon tile: a fifth dashboard tile with up to 10 titles that HolyArrs's clean-up rules
+  will remove, soonest first, with when each goes. It says "Nothing is leaving soon." when the
+  list is empty. Needs HolyArrs 1.3.18; on an older HolyArrs the tile is not made. The self-check
+  has a new `leaving_soon` line.
 
 ### Changed
 

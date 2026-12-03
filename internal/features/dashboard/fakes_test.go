@@ -38,6 +38,8 @@ type fakeHA struct {
 	watchedErr  error
 	upcoming    []core.CalendarItem
 	upcomingErr error
+	leaving     []core.LeavingTitle
+	leavingErr  error
 	askedBy     map[core.TitleID][]core.UserID
 	askedErr    error
 	asked       [][]core.TitleID
@@ -151,6 +153,15 @@ func (h *fakeHA) Upcoming(context.Context, int) ([]core.CalendarItem, error) {
 	defer h.mu.Unlock()
 	h.hit("upcoming")
 	return append([]core.CalendarItem(nil), h.upcoming...), h.upcomingErr
+}
+func (h *fakeHA) LeavingSoon(context.Context) ([]core.LeavingTitle, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.hit("leaving")
+	if h.leavingErr != nil {
+		return nil, h.leavingErr
+	}
+	return append([]core.LeavingTitle{}, h.leaving...), nil
 }
 func (h *fakeHA) AskedBy(_ context.Context, ids []core.TitleID) (map[core.TitleID][]core.UserID, error) {
 	h.mu.Lock()

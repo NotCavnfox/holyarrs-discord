@@ -83,6 +83,14 @@ type CalendarItem struct {
 	Date  time.Time
 }
 
+// LeavingTitle is a library title clean-up rules picked to remove, with
+// when it goes. Title holds ID, Name, Year and Kind only.
+type LeavingTitle struct {
+	Title    Title
+	Bytes    int64     // what removing it frees on disk
+	LeavesAt time.Time // zero when unknown
+}
+
 // RequestStatus is the state of a request.
 type RequestStatus string
 

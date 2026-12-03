@@ -58,6 +58,10 @@ type HolyArrs interface {
 	// RecentlyWatched returns titles by latest watch time, newest first.
 	RecentlyWatched(ctx context.Context, limit int) ([]WatchedTitle, error)
 	Upcoming(ctx context.Context, days int) ([]CalendarItem, error)
+	// LeavingSoon lists the titles clean-up rules will remove, soonest
+	// first. Reading it changes nothing. Returns ErrUnsupported when
+	// HolyArrs has no such list (before 1.3.18).
+	LeavingSoon(ctx context.Context) ([]LeavingTitle, error)
 
 	// AskedBy returns who asked for each library title. HolyArrs gives a
 	// plugin no list of requests; this lookup and CreateRequest's own

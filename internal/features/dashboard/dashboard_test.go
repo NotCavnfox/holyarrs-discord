@@ -23,6 +23,9 @@ import (
 	"github.com/NotCavnfox/holyarrs-discord/internal/postergrid"
 )
 
+// tileCount is how many tile messages the dashboard keeps.
+const tileCount = 5
+
 func onCfg() core.Config {
 	return core.Config{EnableDashboard: true, DashboardChannel: "chan", RefreshEvery: time.Hour}
 }
@@ -73,7 +76,7 @@ func TestTilesContentAndPrivacy(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, edits, _, pins, _ := r.dc.snap()
-	if len(sends) != 4 || len(pins) != 4 || len(edits) != 0 {
+	if len(sends) != tileCount || len(pins) != tileCount || len(edits) != 0 {
 		t.Fatalf("sends=%d pins=%d edits=%d", len(sends), len(pins), len(edits))
 	}
 	tiles := byTitle(sends)
@@ -141,7 +144,7 @@ func TestHashSkipsEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, edits, _, _, _ := r.dc.snap()
-	if len(sends) != 4 || len(edits) != 0 {
+	if len(sends) != tileCount || len(edits) != 0 {
 		t.Fatalf("unchanged content must not edit: sends=%d edits=%d", len(sends), len(edits))
 	}
 
@@ -152,7 +155,7 @@ func TestHashSkipsEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, edits, _, _, _ = r.dc.snap()
-	if len(sends) != 4 || len(edits) != 1 || edits[0].ID != sends[0].ID {
+	if len(sends) != tileCount || len(edits) != 1 || edits[0].ID != sends[0].ID {
 		t.Fatalf("want exactly one edit of the added tile: sends=%d edits=%+v", len(sends), edits)
 	}
 	if !edits[0].Msg.Embeds[0].Time.Equal(r.clock.Now()) {
@@ -165,7 +168,7 @@ func TestHashSkipsEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, edits, _, _, _ = r.dc.snap()
-	if len(sends) != 4 || len(edits) != 1 {
+	if len(sends) != tileCount || len(edits) != 1 {
 		t.Fatalf("after restart: sends=%d edits=%d", len(sends), len(edits))
 	}
 }
@@ -365,7 +368,7 @@ func TestGridSkipsWhenUnchanged(t *testing.T) {
 		}
 	}
 	sends, edits, _, _, _ := r.dc.snap()
-	if len(sends) != 4 || len(edits) != 0 || r.ha.count("artwork") != reads {
+	if len(sends) != tileCount || len(edits) != 0 || r.ha.count("artwork") != reads {
 		t.Fatalf("unchanged: sends=%d edits=%d poster reads %d -> %d", len(sends), len(edits), reads, r.ha.count("artwork"))
 	}
 
@@ -378,7 +381,7 @@ func TestGridSkipsWhenUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, edits, _, _, _ = r.dc.snap()
-	if len(sends) != 4 || len(edits) != 1 || edits[0].ID != sends[0].ID {
+	if len(sends) != tileCount || len(edits) != 1 || edits[0].ID != sends[0].ID {
 		t.Fatalf("want one edit of the added tile: sends=%d edits=%d", len(sends), len(edits))
 	}
 	// The edit carries exactly one picture; the adapter drops the old one.
@@ -504,15 +507,15 @@ func TestRecreateWhenMessageDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, edits, _, pins, _ := r.dc.snap()
-	if len(sends) != 5 || len(pins) != 5 || len(edits) != 0 {
+	if len(sends) != tileCount+1 || len(pins) != tileCount+1 || len(edits) != 0 {
 		t.Fatalf("sends=%d pins=%d edits=%d", len(sends), len(pins), len(edits))
 	}
-	if pins[4] != sends[4].ID || sends[4].Msg.Embeds[0].Title != "Coming up" {
-		t.Fatalf("new tile not pinned: %+v", sends[4])
+	if pins[tileCount] != sends[tileCount].ID || sends[tileCount].Msg.Embeds[0].Title != "Coming up" {
+		t.Fatalf("new tile not pinned: %+v", sends[tileCount])
 	}
 	var doc tilesDoc
 	_ = r.store.Load(storeDoc, &doc)
-	if doc.Tiles[tileUpcoming].MessageID != sends[4].ID {
+	if doc.Tiles[tileUpcoming].MessageID != sends[tileCount].ID {
 		t.Fatalf("state not updated: %+v", doc.Tiles)
 	}
 }
@@ -523,10 +526,11 @@ func TestOneTileFailingDoesNotStopOthers(t *testing.T) {
 		breakIt func(r *rig)
 		want    []string
 	}{
-		{"upcoming", func(r *rig) { r.ha.upcomingErr = errors.New("boom") }, []string{"Recently added", "Recently watched", "Top watchers"}},
-		{"added", func(r *rig) { r.ha.recentErr = errors.New("boom") }, []string{"Recently watched", "Top watchers", "Coming up"}},
-		{"watched", func(r *rig) { r.ha.watchedErr = errors.New("boom") }, []string{"Recently added", "Top watchers", "Coming up"}},
-		{"people", func(r *rig) { r.ha.peopleErr = errors.New("boom") }, []string{"Recently added", "Recently watched", "Coming up"}},
+		{"upcoming", func(r *rig) { r.ha.upcomingErr = errors.New("boom") }, []string{"Recently added", "Recently watched", "Top watchers", "Leaving soon"}},
+		{"added", func(r *rig) { r.ha.recentErr = errors.New("boom") }, []string{"Recently watched", "Top watchers", "Coming up", "Leaving soon"}},
+		{"watched", func(r *rig) { r.ha.watchedErr = errors.New("boom") }, []string{"Recently added", "Top watchers", "Coming up", "Leaving soon"}},
+		{"people", func(r *rig) { r.ha.peopleErr = errors.New("boom") }, []string{"Recently added", "Recently watched", "Coming up", "Leaving soon"}},
+		{"leaving", func(r *rig) { r.ha.leavingErr = errors.New("boom") }, []string{"Recently added", "Recently watched", "Top watchers", "Coming up"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -715,7 +719,7 @@ func TestRunDebouncedEventRefresh(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- f.Run(ctx) }()
-	if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) == 4 }) {
+	if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) == tileCount }) {
 		t.Fatal("initial tiles not sent")
 	}
 	r.ha.mu.Lock()
@@ -760,7 +764,7 @@ func TestRefreshCommand(t *testing.T) {
 	if err := h(context.Background(), &core.Interaction{UserID: "x", IsAdmin: true}); err != nil {
 		t.Fatal(err)
 	}
-	if s, _, _, _, _ := r.dc.snap(); len(s) != 4 {
+	if s, _, _, _, _ := r.dc.snap(); len(s) != tileCount {
 		t.Fatalf("admin refresh sent %d", len(s))
 	}
 	if rp := r.dc.lastReply(); rp.Kind != "followup" || !rp.Ephemeral {
@@ -786,7 +790,7 @@ func TestSubscribesInNew(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- f.Run(ctx) }()
-	if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) == 4 }) {
+	if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) == tileCount }) {
 		t.Fatal("initial tiles not sent")
 	}
 	if got := ev.names(); len(got) != 1 {
@@ -836,7 +840,7 @@ func TestManualRefreshRecreatesDeletedTile(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, _, _, _, _ := r.dc.snap()
-	if len(sends) != 4 {
+	if len(sends) != tileCount {
 		t.Fatalf("sends = %d", len(sends))
 	}
 	gone := sends[0].ID // the Recently added tile, with its poster grid
@@ -847,7 +851,7 @@ func TestManualRefreshRecreatesDeletedTile(t *testing.T) {
 	if err := f.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if sends, edits, _, _, _ := r.dc.snap(); len(sends) != 4 || len(edits) != 0 {
+	if sends, edits, _, _, _ := r.dc.snap(); len(sends) != tileCount || len(edits) != 0 {
 		t.Fatalf("unchanged timed refresh: sends=%d edits=%d", len(sends), len(edits))
 	}
 
@@ -856,13 +860,13 @@ func TestManualRefreshRecreatesDeletedTile(t *testing.T) {
 		t.Fatal(err)
 	}
 	sends, edits, _, pins, _ := r.dc.snap()
-	if len(sends) != 5 || len(edits) != 3 || len(pins) != 5 {
-		t.Fatalf("manual refresh: sends=%d edits=%d pins=%d, want 5, 3, 5", len(sends), len(edits), len(pins))
+	if len(sends) != tileCount+1 || len(edits) != tileCount-1 || len(pins) != tileCount+1 {
+		t.Fatalf("manual refresh: sends=%d edits=%d pins=%d, want %d, %d, %d", len(sends), len(edits), len(pins), tileCount+1, tileCount-1, tileCount+1)
 	}
-	if sends[4].Msg.Embeds[0].Title != "Recently added" || pins[4] != sends[4].ID {
-		t.Fatalf("new tile: %+v", sends[4].Msg.Embeds[0])
+	if sends[tileCount].Msg.Embeds[0].Title != "Recently added" || pins[tileCount] != sends[tileCount].ID {
+		t.Fatalf("new tile: %+v", sends[tileCount].Msg.Embeds[0])
 	}
-	if img := gridImage(t, sends[4]); !cellIsPoster(img, 0) || !cellIsPoster(img, 1) {
+	if img := gridImage(t, sends[tileCount]); !cellIsPoster(img, 0) || !cellIsPoster(img, 1) {
 		t.Error("the new tile has no posters")
 	}
 	// The grid is drawn from the full-size posters; the small copies are
@@ -875,7 +879,7 @@ func TestManualRefreshRecreatesDeletedTile(t *testing.T) {
 	}
 	var doc tilesDoc
 	_ = r.store.Load(storeDoc, &doc)
-	if doc.Tiles[tileAdded].MessageID != sends[4].ID {
+	if doc.Tiles[tileAdded].MessageID != sends[tileCount].ID {
 		t.Fatalf("state not updated: %+v", doc.Tiles[tileAdded])
 	}
 }
@@ -893,7 +897,7 @@ func TestRunRefreshesOnLinkEvents(t *testing.T) {
 			defer cancel()
 			done := make(chan error, 1)
 			go func() { done <- f.Run(ctx) }()
-			if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) == 4 }) {
+			if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) == tileCount }) {
 				t.Fatal("initial tiles not sent")
 			}
 			sends, _, _, _, _ := r.dc.snap()
@@ -1056,5 +1060,81 @@ func TestUpcomingCollapsesASeasonDrop(t *testing.T) {
 	}
 	if len(grid) != 4 || grid[0].ID != 4 || grid[1].ID != 6 || grid[2].ID != 5 || grid[3].ID != 5 {
 		t.Errorf("grid = %+v", grid)
+	}
+}
+
+// ---- Leaving soon ----
+
+// Leaving soon lists what clean-up rules will remove, soonest first, with
+// when each title goes, and says how many more there are past ten.
+func TestLeavingSoonTile(t *testing.T) {
+	r := newRig(onCfg())
+	now := r.clock.Now()
+	for i := 12; i >= 1; i-- { // latest first on purpose
+		r.ha.leaving = append(r.ha.leaving, core.LeavingTitle{
+			Title:    core.Title{ID: core.TitleID(i), Name: fmt.Sprintf("Title %d", i), Kind: core.KindMovie},
+			LeavesAt: now.Add(time.Duration(i) * 24 * time.Hour)})
+	}
+	r.ha.leaving[11].Title.Name, r.ha.leaving[11].Title.Year = "*Bold* _one_", 1999
+	if err := New(r.deps).Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	sends, _, _, _, _ := r.dc.snap()
+	if len(sends) != tileCount || sends[tileCount-1].Msg.Embeds[0].Title != "Leaving soon" {
+		t.Fatalf("want the Leaving soon tile last of %d, got %d", tileCount, len(sends))
+	}
+	m := sends[tileCount-1].Msg
+	lines := strings.Split(m.Embeds[0].Description, "\n")
+	if len(lines) != 11 || lines[10] != "and 2 more" {
+		t.Fatalf("lines:\n%s", m.Embeds[0].Description)
+	}
+	if want := fmt.Sprintf("**\\*Bold\\* \\_one\\_** (1999) · <t:%d:R>", now.Add(24*time.Hour).Unix()); lines[0] != want {
+		t.Errorf("first line %q, want %q", lines[0], want)
+	}
+	if want := fmt.Sprintf("**Title 10** · <t:%d:R>", now.Add(240*time.Hour).Unix()); lines[9] != want {
+		t.Errorf("tenth line %q, want %q", lines[9], want)
+	}
+	if len(m.Files) != 0 || m.Embeds[0].Image != "" {
+		t.Errorf("Leaving soon carries a picture: %+v", m.Embeds[0])
+	}
+}
+
+// With nothing picked, the tile says so, like the other tiles do.
+func TestLeavingSoonEmpty(t *testing.T) {
+	r := newRig(onCfg())
+	if err := New(r.deps).Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	tiles := byTitle(func() []sentMsg { s, _, _, _, _ := r.dc.snap(); return s }())
+	if got := tiles["Leaving soon"].Description; got != "Nothing is leaving soon." {
+		t.Errorf("empty tile = %q", got)
+	}
+}
+
+// A HolyArrs older than 1.3.18 has no Leaving soon list: the tile is not made
+// and the refresh is not an error, so /dashboard refresh does not complain.
+func TestLeavingSoonUnsupported(t *testing.T) {
+	r := newRig(onCfg())
+	seed(r)
+	r.ha.leavingErr = fmt.Errorf("holyarrs: GET /api/v1/library/leaving-soon: status 404: %w", core.ErrUnsupported)
+	f := New(r.deps)
+	for range 2 {
+		if err := f.Refresh(context.Background()); err != nil {
+			t.Fatalf("refresh: %v", err)
+		}
+	}
+	sends, edits, _, _, _ := r.dc.snap()
+	if len(sends) != tileCount-1 || len(edits) != 0 {
+		t.Fatalf("sends=%d edits=%d", len(sends), len(edits))
+	}
+	if _, ok := byTitle(sends)["Leaving soon"]; ok {
+		t.Fatal("Leaving soon tile made on a HolyArrs without the list")
+	}
+	// Any other failure is reported like any other tile's.
+	r.ha.mu.Lock()
+	r.ha.leavingErr = errors.New("boom")
+	r.ha.mu.Unlock()
+	if err := f.Refresh(context.Background()); err == nil || !strings.Contains(err.Error(), "tile leaving") {
+		t.Fatalf("refresh error = %v", err)
 	}
 }

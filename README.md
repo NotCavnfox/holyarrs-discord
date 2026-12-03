@@ -44,7 +44,7 @@
 | | |
 |---|---|
 | 🔗 **Linking** | `/link` gives a private one-time code, and a button that opens HolyArrs with the code filled in. Confirm it there and the two accounts are linked. |
-| 🖼️&nbsp;**Poster&nbsp;tiles** | Pinned tiles that update themselves: Recently added and Coming up as 3x3 poster grids, plus Recently watched and Top watchers. |
+| 🖼️&nbsp;**Poster&nbsp;tiles** | Pinned tiles that update themselves: Recently added and Coming up as 3x3 poster grids, plus Recently watched, Top watchers and Leaving soon. |
 | 🙋 **Requests** | `/search` and `/request` ask for a movie or show as the linked person, under their own limits in HolyArrs. |
 | 📋 **Status** | `/status` shows where your requests stand. |
 | 🔔&nbsp;**Ready&nbsp;pings** | A DM when your request is approved, declined or available. `/privacy alerts:off` turns them off. |
@@ -74,7 +74,7 @@ It deletes nothing, and it has no voice features.
   link as text, how to link, and how many members have linked.
 - **Owner page.** A "Discord" page under Plugins shows the owner the invite link and the steps to
   share with members.
-- **Dashboard.** Four pinned messages ("tiles") in one channel, edited in place when their content
+- **Dashboard.** Five pinned messages ("tiles") in one channel, edited in place when their content
   changes:
   - Recently added: the 9 newest titles as a 3x3 grid of posters, with a numbered list under it in
     the same order.
@@ -83,6 +83,9 @@ It deletes nothing, and it has no voice features.
   - Recently watched: up to 10 titles and when each was last finished. No names.
   - Top watchers: people ranked by plays. A name shows only for a member who opted in with
     `/privacy show_watching:on`. Everyone else is counted in one closing line without a name.
+  - Leaving soon: up to 10 titles that HolyArrs's clean-up rules will remove, soonest first, with
+    when each goes. It says "Nothing is leaving soon." when the list is empty. Needs HolyArrs
+    1.3.18; on an older HolyArrs this tile is not made.
 
   A title with no stored poster gets a dark cell with its name in it.
 - **Announcements.** A post in a channel you choose when a new title has its first file. A title
@@ -170,13 +173,13 @@ while Dashboard tiles is on and a dashboard channel is set.
 | Server id | none | Required |
 | Invite link | none | An `https://` invite. Shown as text on the Home card and on the owner page |
 | HolyArrs address | none | The address members open HolyArrs at, like `https://media.example.com`. Only the scheme and host are used. With it, `/link` also shows a button that opens My account with the code filled in. Needs HolyArrs 1.3.18; on an older HolyArrs, `/link` shows the code alone |
-| Dashboard channel id | none | Channel for the four tiles. Empty turns the tiles off |
+| Dashboard channel id | none | Channel for the tiles. Empty turns the tiles off |
 | Announcements channel id | none | Channel for new-title posts. Empty turns the posts off. DMs about available requests are still sent |
 | Staff channel id | none | Channel for staff alerts: failed downloads, refused imports, health warnings and recoveries, a folder that cannot be reached, low disk space, and titles that need a decision. Empty turns them off. Use a channel only staff can read |
 | Admin role id | none | Members with this role can use the admin commands |
 | Linked role id | none | Optional. Role given on link and removed on unlink |
 | Tile refresh (minutes) | 5 | 1 to 1440. Tiles also refresh a few seconds after a library or request event, and after a link or `/privacy` change |
-| Dashboard tiles | On | The four tiles and `/dashboard refresh` |
+| Dashboard tiles | On | The tiles and `/dashboard refresh` |
 | Announcements and ready pings | On | New-title posts and the DM when a request is available |
 | Weekly recap day | Sunday | Day the weekly recap is posted in the announcements channel; needs Announcements on. Off posts none, and the `/leaderboard` week then ends on Sunday |
 | Weekly recap hour (UTC) | 18 | 0 to 23, in UTC. The hour the week ends and the recap is posted |
@@ -205,7 +208,7 @@ HolyArrs shows these lists before install. The plugin can reach nothing else.
 
 | HolyArrs permission | Why |
 |---|---|
-| `library.read` | Title details, the list of titles behind `/random`, watch totals, the watched list, the title search behind `/search`, and stored posters (it covers `library.artwork.read`) |
+| `library.read` | Title details, the list of titles behind `/random`, watch totals, the watched list, the Leaving soon list, the title search behind `/search`, and stored posters (it covers `library.artwork.read`) |
 | `calendar.read` | The Coming up tile |
 | `discover.home.read` | The Recently added tile, read from Home's "Just arrived" row |
 | `requests.read` | Who asked for a title, to send the "available" DM |
@@ -293,6 +296,8 @@ The plugin keeps small JSON files in its own data folder:
 - Poster tiles use only posters HolyArrs has stored. A title whose poster is still an outside link
   (`image.tmdb.org`, `static.tvmaze.com`) gets a cell with its name, because those hosts are not
   in the plugin's host list. This mostly affects Coming up.
+- Leaving soon shows HolyArrs's own list, so it is empty unless clean-up rules are set up there.
+  It is only read: the bot never runs or previews the rules, and it cannot keep a title.
 - Recently added follows Home's "Just arrived" row: titles from about the last two weeks.
 - Recently watched shows finished titles only. A show counts once every episode with a file was
   watched. There is no "now playing", and HolyArrs never tells a plugin who watched which title.
@@ -394,9 +399,10 @@ On every start, also while the plugin is still waiting for its settings, it trie
 depends on once, read-only, and logs one line per check: `selfcheck check=<name> ok=true|false
 n=<count> ms=<duration>`, with `err=<reason>` when it failed, then `selfcheck done passed=X
 failed=Y`. The checks are `users`, `recently_added`, `watch_people`, `recently_watched`,
-`upcoming`, `search`, `links` (HolyArrs) and `discord` (Discord reachable through the proxy; no
+`upcoming`, `search`, `links`, `leaving_soon` (HolyArrs) and `discord` (Discord reachable through the proxy; no
 bot token needed). Only counts are logged, never names, titles or ids. `links` failing with
-"needs a newer HolyArrs" is expected on HolyArrs 1.3.1. A failed check never stops the plugin.
+"needs a newer HolyArrs" is expected on HolyArrs 1.3.1, and `leaving_soon` failing with it on
+HolyArrs before 1.3.18. A failed check never stops the plugin.
 
 </details>
 

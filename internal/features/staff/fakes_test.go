@@ -143,6 +143,7 @@ func (h *fakeHA) Upcoming(context.Context, int) ([]core.CalendarItem, error) {
 	h.hit("upcoming")
 	return append([]core.CalendarItem(nil), h.upcoming...), h.upcomingErr
 }
+func (h *fakeHA) LeavingSoon(context.Context) ([]core.LeavingTitle, error) { return nil, nil }
 func (h *fakeHA) AskedBy(_ context.Context, ids []core.TitleID) (map[core.TitleID][]core.UserID, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

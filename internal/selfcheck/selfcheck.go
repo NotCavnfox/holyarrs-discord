@@ -67,6 +67,7 @@ func Run(ctx context.Context, ha core.HolyArrs, discord func(context.Context) er
 		{"upcoming", func(ctx context.Context) (int, error) { v, err := ha.Upcoming(ctx, upcomingDays); return len(v), err }},
 		{"search", func(ctx context.Context) (int, error) { v, err := ha.Search(ctx, searchQuery); return len(v), err }},
 		{"links", func(ctx context.Context) (int, error) { v, err := ha.Links(ctx); return len(v), err }},
+		{"leaving_soon", func(ctx context.Context) (int, error) { v, err := ha.LeavingSoon(ctx); return len(v), err }},
 	}
 	if ha == nil {
 		for i := range checks {
