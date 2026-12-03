@@ -45,9 +45,6 @@ All notable changes to this plugin are listed here. The format follows
 - Coming up dropped a movie or album on the morning of its release day in America, and showed its
   date as a time ("in 5 hours"). A release with no time now shows as a date and stays until the
   day is over.
-
-### Fixed
-
 - Events that HolyArrs replays after a restart (up to 1000) are no longer dropped while Discord
   is still connecting. Each feature now holds 2048 instead of 256.
 - A command that is running when the plugin stops still gets its reply, and a stop during a slow
