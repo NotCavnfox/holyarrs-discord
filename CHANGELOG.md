@@ -56,6 +56,14 @@ All notable changes to this plugin are listed here. The format follows
 - Recently watched reads at most 3 accounts at a time, so `/search` and `/link` are not held up.
 - The log warns when HolyArrs had to drop events while the plugin was stopped.
 - Button presses from another Discord server the bot was invited to are ignored.
+- A new episode of a show that was already in the library is no longer posted as a new title.
+  On its first start after the update the bot notes every title in the library once, and it no
+  longer forgets which titles it posted when many "available" messages go out.
+- A burst of request events (for example the ones HolyArrs replays after a restart) could fill
+  the bot's event queue while it waited on HolyArrs, and other events were then dropped. The
+  requests feature now takes events at once and works through them in order.
+- A new-title post or an "available" message that failed because HolyArrs or Discord was busy
+  was lost. It is now tried again a minute later, up to 3 times. Only what failed is sent again.
 
 ## [1.0.1] - 2026-11-29
 
