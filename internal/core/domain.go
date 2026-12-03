@@ -78,10 +78,23 @@ type WatchedTitle struct {
 
 // CalendarItem is one upcoming release.
 type CalendarItem struct {
-	Title Title
-	Label string // for example "S02E05 · The Bridge"; empty for movies
-	Date  time.Time
+	Title  Title
+	Label  string // for example "S02E05 · The Bridge"; empty for movies
+	Date   time.Time
+	Timing Timing
 }
+
+// Timing says whether a CalendarItem's Date is an exact time.
+type Timing int
+
+const (
+	// TimingUnknown: HolyArrs did not say (older versions send no "timed").
+	TimingUnknown Timing = iota
+	// TimingExact: Date is the release or air time.
+	TimingExact
+	// TimingDay: Date is a day with no time, sent as midnight UTC of that day.
+	TimingDay
+)
 
 // LeavingTitle is a library title clean-up rules picked to remove, with
 // when it goes. Title holds ID, Name, Year and Kind only.

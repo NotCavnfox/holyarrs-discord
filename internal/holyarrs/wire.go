@@ -50,6 +50,22 @@ func (f *flexStr) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// optBool is a true or false that may be missing. Set is false when the
+// field is absent, null or not a boolean (or the text "true"/"false").
+type optBool struct{ Set, Val bool }
+
+func (o *optBool) UnmarshalJSON(b []byte) error {
+	switch strings.TrimSpace(string(b)) {
+	case "true", `"true"`:
+		*o = optBool{Set: true, Val: true}
+	case "false", `"false"`:
+		*o = optBool{Set: true}
+	default:
+		*o = optBool{}
+	}
+	return nil
+}
+
 // flexTime is a time in RFC 3339 (HolyArrs also uses nine fixed fraction
 // digits, which parses the same) or a plain day.
 type flexTime struct{ time.Time }

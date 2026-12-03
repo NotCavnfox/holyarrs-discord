@@ -806,10 +806,17 @@ func episodesLabel(labels []string) string {
 }
 
 // dayOnly says a release has a day but no time. HolyArrs sends such a date
-// as midnight UTC (with "timed": false, which the client does not pass on).
-// Movie and album dates are always days. An episode at midnight UTC may be
-// a real air time (8 pm in New York in summer), so episodes keep their time.
+// as midnight UTC with "timed": false, which the client passes on as
+// TimingDay. A HolyArrs that does not say gets the old guess: movie and album
+// dates are days, and episodes keep their time, since an episode at midnight
+// UTC may be a real air time (8 pm in New York in summer).
 func dayOnly(c core.CalendarItem) bool {
+	switch c.Timing {
+	case core.TimingDay:
+		return true
+	case core.TimingExact:
+		return false
+	}
 	if c.Title.Kind == core.KindShow {
 		return false
 	}

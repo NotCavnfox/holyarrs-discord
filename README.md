@@ -79,7 +79,8 @@ It deletes nothing, and it has no voice features.
   - Recently added: the 9 newest titles as a 3x3 grid of posters, with a numbered list under it in
     the same order.
   - Coming up: the next 9 releases in the coming 14 days, as the same kind of grid and list, with
-    dates. Episodes of one show out on the same day share one cell (`S02E01–E08`).
+    dates. Episodes of one show out on the same day share one cell (`S02E01–E08`). A release with
+    no time (a movie, or an episode with no known air time) shows as a date.
   - Recently watched: up to 10 titles and when each was last finished. No names.
   - Top watchers: people ranked by plays. A name shows only for a member who opted in with
     `/privacy show_watching:on`. Everyone else is counted in one closing line without a name.

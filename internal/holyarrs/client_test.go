@@ -687,6 +687,29 @@ func TestUpcoming(t *testing.T) {
 	if items[3].Title.Name != "Dune" || items[3].Label != "" || items[3].Title.Kind != core.KindMovie || items[3].Title.PosterURL != "" || items[3].Title.Artwork != "/api/v1/artwork/d.jpg" || items[3].Title.Year != 2021 {
 		t.Errorf("movie %+v", items[3])
 	}
+	// "timed" says whether the date is an exact time; without it (an older
+	// HolyArrs) the timing is unknown.
+	for i, want := range []core.Timing{core.TimingExact, core.TimingUnknown, core.TimingUnknown, core.TimingDay} {
+		if items[i].Timing != want {
+			t.Errorf("item %d (%s): timing %v, want %v", i, items[i].Title.Name, items[i].Timing, want)
+		}
+	}
+}
+
+// "timed" read defensively: anything but a boolean is "not said".
+func TestUpcomingTimedField(t *testing.T) {
+	for raw, want := range map[string]core.Timing{
+		`true`: core.TimingExact, `false`: core.TimingDay, `"true"`: core.TimingExact, `"false"`: core.TimingDay,
+		`null`: core.TimingUnknown, `1`: core.TimingUnknown, `"soon"`: core.TimingUnknown, `{}`: core.TimingUnknown,
+	} {
+		c, _ := newTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"dates":[{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-26T00:00:00Z","timed":` + raw + `}]}`))
+		}))
+		items, err := c.Upcoming(context.Background(), 7)
+		if err != nil || len(items) != 1 || items[0].Timing != want {
+			t.Errorf("timed %s: %+v %v, want %v", raw, items, err, want)
+		}
+	}
 }
 
 // GET /library/leaving-soon (HolyArrs 1.3.18) lists the titles clean-up

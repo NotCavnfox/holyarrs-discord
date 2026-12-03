@@ -371,6 +371,7 @@ func (c *Client) Upcoming(ctx context.Context, days int) ([]core.CalendarItem, e
 			EpisodeName string   `json:"episode_name"`
 			Album       string   `json:"album"`
 			Poster      string   `json:"poster"`
+			Timed       optBool  `json:"timed"`
 		} `json:"dates"`
 	}
 	if err := c.getJSON(ctx, "/api/v1/calendar", q, &out); err != nil {
@@ -380,6 +381,12 @@ func (c *Client) Upcoming(ctx context.Context, days int) ([]core.CalendarItem, e
 	for _, d := range out.Dates {
 		it := core.CalendarItem{Date: d.Date.Time, Title: core.Title{ID: core.TitleID(d.TitleID), Name: d.Name,
 			Year: int(d.Year), Kind: core.KindMovie, PosterURL: publicURL(d.Poster), Artwork: storedArtwork(d.Poster)}}
+		switch {
+		case d.Timed.Set && d.Timed.Val:
+			it.Timing = core.TimingExact
+		case d.Timed.Set:
+			it.Timing = core.TimingDay
+		}
 		switch d.Kind {
 		case "episode":
 			it.Title.Kind = core.KindShow

@@ -1035,6 +1035,36 @@ func TestUpcomingDayOnlyReleases(t *testing.T) {
 	}
 }
 
+// HolyArrs says whether a date has a time ("timed"). An episode with no air
+// time is a day like a movie's, and a release that has its time keeps it even
+// at midnight UTC. The kind-based guess is only for a HolyArrs that does not
+// say.
+func TestUpcomingTimedFlag(t *testing.T) {
+	now := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+	cs := []core.CalendarItem{
+		// Aired "yesterday" by its day: still listed, as a date, until the day is over everywhere.
+		{Title: core.Title{ID: 1, Name: "No Time", Kind: core.KindShow}, Label: "S01E01", Date: day(3), Timing: core.TimingDay},
+		// A movie premiere with a real time at midnight UTC: a time.
+		{Title: core.Title{ID: 2, Name: "Premiere", Kind: core.KindMovie}, Date: day(4), Timing: core.TimingExact},
+		// An episode with a real air time at midnight UTC: a time, as before.
+		{Title: core.Title{ID: 3, Name: "Late Show", Kind: core.KindShow}, Label: "S01E02", Date: day(5), Timing: core.TimingExact},
+	}
+	e, _ := renderUpcoming(cs, now)
+	want := fmt.Sprintf("1\\. **No Time** · S01E01 · <t:%d:D>\n2\\. **Premiere** · <t:%d:R>\n3\\. **Late Show** · S01E02 · <t:%d:R>",
+		day(3).Add(12*time.Hour).Unix(), day(4).Unix(), day(5).Unix())
+	if e.Description != want {
+		t.Errorf("coming up:\n%s\nwant:\n%s", e.Description, want)
+	}
+	// The day-only episode stays until its day is over in America (36 hours on).
+	if e, _ := renderUpcoming(cs[:1], day(3).Add(35*time.Hour)); !strings.Contains(e.Description, "No Time") {
+		t.Errorf("a day-only episode dropped before its day was over: %q", e.Description)
+	}
+	if e, _ := renderUpcoming(cs[:1], day(3).Add(36*time.Hour)); strings.Contains(e.Description, "No Time") {
+		t.Errorf("a day-only episode kept after its day: %q", e.Description)
+	}
+}
+
 // A season dropped in one day takes one cell, not all nine.
 func TestUpcomingCollapsesASeasonDrop(t *testing.T) {
 	now := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)

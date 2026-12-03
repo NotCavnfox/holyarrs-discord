@@ -45,6 +45,10 @@ All notable changes to this plugin are listed here. The format follows
 - The `drew tile` log line says `small` for posters drawn from the small copy.
 - Coming up: episodes of one show out on the same day share one cell and one line
   (`S02E01–E08`), so a season released at once no longer fills the whole grid.
+- Coming up: an episode with no air time now shows as a date and stays until its day is over,
+  like a movie, and a release with a real time at midnight UTC shows that time. The bot reads
+  HolyArrs's own "has a time" flag; a HolyArrs that does not send it gets the old guess (movies and
+  albums are days, episodes keep their time).
 
 ### Fixed
 
