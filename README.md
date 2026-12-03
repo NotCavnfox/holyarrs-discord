@@ -39,7 +39,7 @@
 
 <a id="what"></a>
 
-## ✨ What 1.0 does
+## ✨ What 1.1 does
 
 | | |
 |---|---|
@@ -331,15 +331,14 @@ The goals are grouped into versions, built in this order. Each version is a
 | Version | Goals |
 |---|---|
 | [1.0.1](https://github.com/NotCavnfox/holyarrs-discord/milestone/5) | Fix: the "available" DM and the new-title post no longer go out before a file exists. Adds the `library.import` event, so owners approve the update |
-| [1.1.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/1) | Sharper posters, `/random`, weekly recap and `/leaderboard`, and `/status` listing web-app requests once they are approved |
-| [1.2.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/2) | Staff alerts channel (download failures, health warnings, titles that need a decision), then movie night, poster trivia and automatic roles |
+| [1.1.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/1) | Sharper posters, `/random`, weekly recap and `/leaderboard`, `/status` listing web-app requests once they are approved, staff alerts channel, the Link in HolyArrs button, a Leaving soon tile and TMDB posters on Coming up. Adds six events, so owners approve the update |
+| [1.2.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/2) | Movie night, poster trivia and automatic roles |
 | [1.3.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/3) | Delete vote, alone in its version because it adds the red-warning `library.delete` permission |
 
 | Goal | Notes | Tracking |
 |---|---|---|
-| Staff alerts channel | Download failures, health warnings and titles that need a decision, posted in a staff channel. New events, so owners approve the update | [#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32) |
 | Movie night poll and Discord scheduled event | Library search plus Discord polls | [#3](https://github.com/NotCavnfox/holyarrs-discord/issues/3) |
-| Delete vote (`/purge-vote`) | An admin starts a vote from the clean-up list and confirms the result. Needs the red-warning `library.delete` permission, so it ships as its own version for owners to approve | [#4](https://github.com/NotCavnfox/holyarrs-discord/issues/4) |
+| Delete vote (`/purge-vote`) | An admin starts a vote from the clean-up list and confirms the result. Needs the red-warning `library.delete` permission, so it ships as its own version for owners to approve. HolyArrs 1.3.18 also allows a gentler "keep vote" on the Leaving soon list, which needs `library.change` instead | [#4](https://github.com/NotCavnfox/holyarrs-discord/issues/4) |
 | Poster trivia and automatic roles | Small fun features; roles need Manage Roles in Discord | [#5](https://github.com/NotCavnfox/holyarrs-discord/issues/5) |
 
 <a id="nice"></a>

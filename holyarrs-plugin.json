@@ -1,7 +1,7 @@
 {
   "id": "discord",
   "name": "Discord",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "NotCavnfox",
   "description": "A Discord bot for your server: account linking, self-updating library tiles, requests from Discord and a message when a request is available.",
   "long_description": "Runs a Discord bot inside HolyArrs. A member runs /link in Discord, gets a private one-time code and types it in HolyArrs under My account, Linked plugins. Linked members can search and make requests from Discord under their own HolyArrs limits, check their bot-made requests with /status, and get a direct message when a title they asked for is available. They can turn the messages about their requests off with /privacy alerts:off.\n\nIn a channel you choose, the bot keeps pinned tiles up to date: Recently added and Coming up as 3x3 poster grids with a numbered list, Recently watched, Top watchers, and Leaving soon. A name shows on Top watchers only for a member who opts in with /privacy show_watching:on. It can also post each new title in an announcements channel, and it adds a Discord card to Home that tells every signed-in user how to join and link.\n\nYou need your own Discord application and bot token. The bot talks only to Discord and to HolyArrs. It deletes nothing and has no voice features. /status lists a request made in the HolyArrs web app once it is approved. Not made by or affiliated with Discord or HolyArrs.",
@@ -12,7 +12,7 @@
     "Members join your Discord server and run /link to get a private one-time code.",
     "They type the code in HolyArrs under My account, Linked plugins. The bot confirms with a direct message."
   ],
-  "whats_new": "Fix: the \"now available\" message and the new-title post no longer go out before a file exists. This adds the library.import event, so approve the update on the Plugins page. Also: clearer logs when a poster is left out of a grid.",
+  "whats_new": "New: staff alerts channel, /random, /leaderboard and a weekly recap, a Leaving soon tile, sharper posters, and a Link in HolyArrs button on /link (HolyArrs 1.3.18). Fixes lost posts and DMs after a restart. Adds six staff events, so approve the update on the Plugins page.",
   "category": "Community",
   "licence": "MIT",
   "repo": "https://github.com/NotCavnfox/holyarrs-discord",
