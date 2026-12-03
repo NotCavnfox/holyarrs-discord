@@ -74,7 +74,7 @@
       "key": "holyarrs_url",
       "label": "HolyArrs address",
       "type": "text",
-      "help": "The address your members open HolyArrs at, like https://media.example.com. With it set, /link also shows a button that opens My account with the code filled in (HolyArrs 1.3.18 or newer). Leave empty for the code alone."
+      "help": "The address members open HolyArrs at, like https://media.example.com. With it, /link shows a button that fills in the code. Empty: code only."
     },
     {
       "key": "dashboard_channel_id",
