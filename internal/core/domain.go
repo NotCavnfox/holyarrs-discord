@@ -170,6 +170,16 @@ type RemoteLink struct {
 	CreatedAt time.Time // zero when unknown
 }
 
+// LinkCode is a one-time code HolyArrs made for linking one outside account.
+type LinkCode struct {
+	Code    string
+	Expires time.Time // zero when HolyArrs did not say
+	// Path opens My account with the code filled in: HolyArrs's URL base plus
+	// "/settings/account?link=<code>", without scheme or host. Empty when
+	// HolyArrs is older than 1.3.18, which does not send it.
+	Path string
+}
+
 // Link ties one Discord member to one HolyArrs user.
 type Link struct {
 	DiscordID    string
@@ -185,9 +195,12 @@ type Link struct {
 // Config is everything the owner sets, read once at start. Saving settings
 // restarts the plugin, so it never changes while running.
 type Config struct {
-	BotToken         string
-	GuildID          string
-	InviteURL        string
+	BotToken  string
+	GuildID   string
+	InviteURL string
+	// HolyArrsURL is the address people open HolyArrs at, scheme and host
+	// only ("https://media.example.com"). Empty when not set.
+	HolyArrsURL      string
 	DashboardChannel string
 	AnnounceChannel  string
 	// StaffChannel is where staff alerts go. Empty turns them off.

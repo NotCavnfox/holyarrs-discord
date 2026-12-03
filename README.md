@@ -43,7 +43,7 @@
 
 | | |
 |---|---|
-| 🔗 **Linking** | `/link` gives a private one-time code. Type it in HolyArrs and the two accounts are linked. |
+| 🔗 **Linking** | `/link` gives a private one-time code, and a button that opens HolyArrs with the code filled in. Confirm it there and the two accounts are linked. |
 | 🖼️&nbsp;**Poster&nbsp;tiles** | Pinned tiles that update themselves: Recently added and Coming up as 3x3 poster grids, plus Recently watched and Top watchers. |
 | 🙋 **Requests** | `/search` and `/request` ask for a movie or show as the linked person, under their own limits in HolyArrs. |
 | 📋 **Status** | `/status` shows where your requests stand. |
@@ -65,7 +65,9 @@ It deletes nothing, and it has no voice features.
 <summary><b>Each feature in detail</b></summary>
 
 - **Linking.** A member runs `/link` and gets a private one-time code, valid for 10 minutes. They
-  type it in HolyArrs under My account → Linked plugins. The bot notices within a few seconds and
+  type it in HolyArrs under My account → Linked plugins. With the HolyArrs address set (and
+  HolyArrs 1.3.18 or newer), the reply also has a **Link in HolyArrs** button that opens My account
+  with the code filled in, so they only check it and confirm. The bot notices within a few seconds and
   sends them a direct message (DM). The DM also says that they will get a message when a request
   of theirs is approved, declined or available, and that `/privacy alerts:off` turns those off.
 - **Home card.** A "Discord" card on the HolyArrs Home page shows every signed-in user the invite
@@ -131,7 +133,7 @@ and choose Copy ID.
 
 | Command | Who | What it does |
 |---|---|---|
-| `/link` | Everyone | Starts linking and shows a private one-time code |
+| `/link` | Everyone | Starts linking and shows a private one-time code. With the HolyArrs address set, also a button that opens HolyArrs with the code filled in |
 | `/unlink` | Linked | Removes your link from the bot and from HolyArrs |
 | `/whoami` | Everyone | Shows which HolyArrs account you are linked to, and your privacy and alert choices |
 | `/privacy` | Linked | Shows your current choices |
@@ -167,6 +169,7 @@ while Dashboard tiles is on and a dashboard channel is set.
 | Bot token | none | Required. Secret. From the Bot tab of your application |
 | Server id | none | Required |
 | Invite link | none | An `https://` invite. Shown as text on the Home card and on the owner page |
+| HolyArrs address | none | The address members open HolyArrs at, like `https://media.example.com`. Only the scheme and host are used. With it, `/link` also shows a button that opens My account with the code filled in. Needs HolyArrs 1.3.18; on an older HolyArrs, `/link` shows the code alone |
 | Dashboard channel id | none | Channel for the four tiles. Empty turns the tiles off |
 | Announcements channel id | none | Channel for new-title posts. Empty turns the posts off. DMs about available requests are still sent |
 | Staff channel id | none | Channel for staff alerts: failed downloads, refused imports, health warnings and recoveries, a folder that cannot be reached, low disk space, and titles that need a decision. Empty turns them off. Use a channel only staff can read |
@@ -341,7 +344,7 @@ version; each moves to a version once HolyArrs makes it possible.
 
 | Goal | What is missing in HolyArrs | HolyArrs issue | Tracking |
 |---|---|---|---|
-| One-click "Connect" from My account with Discord sign-in, and joining the server in the same step | Plugins cannot receive an OAuth callback | [HolyArrs/HolyArrs#828](https://github.com/HolyArrs/HolyArrs/issues/828) | [#6](https://github.com/NotCavnfox/holyarrs-discord/issues/6) |
+| "Connect" from My account with Discord sign-in, and joining the server in the same step. The other way round is done: `/link` has a button that opens HolyArrs with the code filled in (HolyArrs 1.3.18) | Plugins cannot receive an OAuth callback | [HolyArrs/HolyArrs#828](https://github.com/HolyArrs/HolyArrs/issues/828) | [#6](https://github.com/NotCavnfox/holyarrs-discord/issues/6) |
 | `/status` showing web-app requests that are still waiting for approval or were declined, and download progress | A plugin cannot list a person's requests: `GET /asks` answers a plugin with an empty list and refuses `X-Holyarrs-For-User` on reads | Not filed yet | [#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8) |
 | Posters for upcoming titles HolyArrs has not stored yet | Those posters are outside links. Showing them would need outside image hosts in the plugin's host list, or HolyArrs storing or serving them for plugins | Not filed yet | [#11](https://github.com/NotCavnfox/holyarrs-discord/issues/11) |
 | Back off for exactly as long as HolyArrs asks | Plugin 429 replies for "calling too often" carry no `Retry-After` | Not filed yet | [#7](https://github.com/NotCavnfox/holyarrs-discord/issues/7) |

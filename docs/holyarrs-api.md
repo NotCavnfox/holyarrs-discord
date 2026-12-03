@@ -75,8 +75,12 @@ replaces it. Shown on Home to **every signed-in user** (`GET /api/v1/plugin-widg
   [internal/plugins/hooks/validate.go:14-27,46-112, routes.go:74,203-207,282-288, registry.go:31-41,57-93]
 
 ## Linking (`requests.users.read`)
-- `POST /api/v1/plugin-hooks/link` `{"external":"<≤100 chars>"}` -> `{"code":"1234-5678","expires":"RFC3339"}`.
-  10 minutes; a new call for the same external replaces the code.
+- `POST /api/v1/plugin-hooks/link` `{"external":"<≤100 chars>"}` -> `{"code":"1234-5678","expires":"RFC3339","link_path":"<URL base>/settings/account?link=1234-5678"}`.
+  10 minutes; a new call for the same external replaces the code. `link_path` is new in 1.3.18
+  (HolyArrs#828, [internal/accounts/plugin_links.go `pluginLinkCode`]): HolyArrs's URL base plus My
+  account with the code filled in, without scheme or host, since HolyArrs does not know its public
+  address. My account then shows which plugin and outside account the code is for, and the person
+  confirms. Older HolyArrs leaves it out.
 - `GET /api/v1/plugin-hooks/users` -> `{"users":[{"id":1,"name":"login"}]}`.
 - `X-Holyarrs-For-User: <id>`: accepted only on non-GET `/asks*`, `/ask-limits*`, `/turned-down*`
   and `*/follow` (any method), plus `GET /my/follows`. Unlinked -> `403 "that person has not linked

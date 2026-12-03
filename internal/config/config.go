@@ -42,6 +42,7 @@ func Load(getenv func(string) string) (core.Config, error) {
 		BotToken:         setting("BOT_TOKEN"),
 		GuildID:          setting("GUILD_ID"),
 		InviteURL:        setting("INVITE_URL"),
+		HolyArrsURL:      setting("HOLYARRS_URL"),
 		DashboardChannel: setting("DASHBOARD_CHANNEL_ID"),
 		AnnounceChannel:  setting("ANNOUNCE_CHANNEL_ID"),
 		StaffChannel:     setting("STAFF_CHANNEL_ID"),
@@ -85,6 +86,14 @@ func Load(getenv func(string) string) (core.Config, error) {
 		if err != nil || u.Scheme != "https" || u.Host == "" {
 			problems = append(problems, "INVITE_URL must be an https link")
 		}
+	}
+
+	if cfg.HolyArrsURL != "" {
+		origin, ok := siteOrigin(cfg.HolyArrsURL)
+		if !ok {
+			problems = append(problems, "HOLYARRS_URL must be an http or https address")
+		}
+		cfg.HolyArrsURL = origin
 	}
 
 	minutes := defaultRefreshMinutes
@@ -150,8 +159,8 @@ func Load(getenv func(string) string) (core.Config, error) {
 	return cfg, nil
 }
 
-// Redacted returns cfg as a log value with the secrets, the Discord ids and
-// the invite link replaced by whether they are set. Log this instead of the
+// Redacted returns cfg as a log value with the secrets, the Discord ids, the
+// invite link and the HolyArrs address replaced by whether they are set. Log this instead of the
 // Config itself: core.Config is a plain struct, so printing it directly would
 // show the tokens.
 const defaultRecapHour = 18
@@ -167,6 +176,7 @@ func Redacted(cfg core.Config) slog.Value {
 		slog.String("holyarrs_token", secret(cfg.HolyArrsToken)),
 		slog.Bool("guild_set", cfg.GuildID != ""),
 		slog.Bool("invite_set", cfg.InviteURL != ""),
+		slog.Bool("holyarrs_url_set", cfg.HolyArrsURL != ""),
 		slog.Bool("dashboard_channel_set", cfg.DashboardChannel != ""),
 		slog.Bool("announce_channel_set", cfg.AnnounceChannel != ""),
 		slog.Bool("staff_channel_set", cfg.StaffChannel != ""),
@@ -182,6 +192,20 @@ func Redacted(cfg core.Config) slog.Value {
 		slog.String("data_dir", cfg.DataDir),
 		slog.String("holyarrs_target", cfg.HolyArrsTarget),
 	)
+}
+
+// siteOrigin is the scheme and host of an http or https address. Any path is
+// dropped: the link path HolyArrs sends already starts with its URL base.
+func siteOrigin(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.Opaque != "" {
+		return "", false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", false
+	}
+	return scheme + "://" + u.Host, true
 }
 
 func secret(v string) string {

@@ -26,6 +26,11 @@ All notable changes to this plugin are listed here. The format follows
   decision. A burst becomes one summary, and the same alert is not repeated within 6 hours. This
   adds six events, so after the update HolyArrs holds the plugin until the owner approves it on
   the Plugins page. ([#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32))
+- `/link` button: with the new HolyArrs address setting filled in, the `/link` reply has a
+  **Link in HolyArrs** button that opens My account with the code filled in. The code is still
+  shown for typing. Needs HolyArrs 1.3.18; an older HolyArrs gets the code alone. Linking from
+  My account with Discord sign-in still needs HolyArrs changes.
+  ([#6](https://github.com/NotCavnfox/holyarrs-discord/issues/6))
 
 ### Changed
 

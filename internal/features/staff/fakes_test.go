@@ -55,8 +55,8 @@ func (h *fakeHA) hit(name string) {
 }
 
 func (h *fakeHA) Users(context.Context) ([]core.User, error) { return nil, nil }
-func (h *fakeHA) NewLinkCode(context.Context, string) (string, time.Time, error) {
-	return "", time.Time{}, nil
+func (h *fakeHA) NewLinkCode(context.Context, string) (core.LinkCode, error) {
+	return core.LinkCode{}, nil
 }
 func (h *fakeHA) Links(context.Context) ([]core.RemoteLink, error) { return nil, nil }
 func (h *fakeHA) RemoveLink(context.Context, core.UserID) error    { return nil }

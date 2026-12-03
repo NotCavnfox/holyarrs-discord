@@ -102,7 +102,10 @@ privacy choice.
    first). Otherwise it asks for a code with the member's Discord id as the external id
    (`NewLinkCode(discordID)`), notes the member and the expiry in `pending.json`, and shows the
    code to that member only. It is valid 10 minutes. Running `/link` again gives a fresh code;
-   HolyArrs replaces the old one. Any number of members can be waiting at once.
+   HolyArrs replaces the old one. Any number of members can be waiting at once. HolyArrs 1.3.18
+   also returns a link path (its URL base plus `/settings/account?link=<code>`); when the owner set
+   the HolyArrs address, the reply gets a link button to that address plus the path. The code text
+   stays as the fallback.
 2. The member types the code in HolyArrs under My account, Linked plugins. HolyArrs then holds a
    link from that user to the Discord id.
 3. A reconcile loop reads `Links` once at start, every 5 seconds while a code is waiting, and
@@ -126,7 +129,8 @@ A HolyArrs without these routes answers 404 or 405, which the adapter reports as
 `core.ErrUnsupported`. Then `/link` and `/unlink` say that a newer HolyArrs is needed, existing
 links are left alone, and the loop logs one warning and stays on the 5-minute wait.
 
-Link codes appear only in the private reply to `/link`. They are not stored or logged.
+Link codes appear only in the private reply to `/link` (in its text and its button). They are not
+stored or logged.
 
 The plugin page is an owner-only setup note: HolyArrs opens plugin pages for the owner only and
 its sandbox blocks external links, so the invite is shown as text to share.

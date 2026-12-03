@@ -26,8 +26,9 @@ type HolyArrs interface {
 	// Users lists the names of people on the server.
 	Users(ctx context.Context) ([]User, error)
 	// NewLinkCode asks HolyArrs for a one-time code bound to an outside id
-	// (the Discord user id). The person types it in My account.
-	NewLinkCode(ctx context.Context, external string) (code string, expires time.Time, err error)
+	// (the Discord user id). The person types it in My account, or opens
+	// LinkCode.Path, which fills it in for them.
+	NewLinkCode(ctx context.Context, external string) (LinkCode, error)
 	// Links lists the links HolyArrs holds for this plugin, for users who can
 	// still sign in. HolyArrs is the source of truth for who is linked.
 	// Returns ErrUnsupported when HolyArrs has no such route.

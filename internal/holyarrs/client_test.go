@@ -273,9 +273,40 @@ func TestUsersAndLinkCode(t *testing.T) {
 	if err != nil || fmt.Sprint(us) != "[{1 owner} {7 kim}]" {
 		t.Fatalf("users %v err %v", us, err)
 	}
-	code, exp, err := c.NewLinkCode(context.Background(), "discord-42")
-	if err != nil || code != "1234-5678" || !exp.Equal(time.Date(2026, 11, 25, 10, 10, 0, 0, time.UTC)) {
-		t.Fatalf("code %q exp %v err %v", code, exp, err)
+	// HolyArrs before 1.3.18 sends no link_path.
+	lc, err := c.NewLinkCode(context.Background(), "discord-42")
+	if err != nil || lc.Code != "1234-5678" || !lc.Expires.Equal(time.Date(2026, 11, 25, 10, 10, 0, 0, time.UTC)) || lc.Path != "" {
+		t.Fatalf("code %+v err %v", lc, err)
+	}
+}
+
+// HolyArrs 1.3.18 also sends link_path: its URL base and My account with
+// the code filled in. Anything that is not a plain path inside HolyArrs is
+// dropped, and the code is still given.
+func TestLinkCodePath(t *testing.T) {
+	for path, want := range map[string]string{
+		`"/settings/account?link=1234-5678"`:          "/settings/account?link=1234-5678",
+		`"/holyarrs/settings/account?link=1234-5678"`: "/holyarrs/settings/account?link=1234-5678",
+		`"//evil.example/settings/account"`:           "",
+		`"https://evil.example/settings/account"`:     "",
+		`"/settings/account?link=1 2"`:                "",
+		`"/settings\\account"`:                        "",
+		`"/settings/account?link=\u0000"`:             "",
+		`"settings/account"`:                          "",
+		`""`:                                          "",
+		`null`:                                        "",
+		`17`:                                          "",
+		`"/` + strings.Repeat("a", 400) + `"`:         "",
+	} {
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /api/v1/plugin-hooks/link", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"code":"1234-5678","expires":"2026-11-25T10:10:00Z","link_path":` + path + `}`))
+		})
+		c, _ := newTest(t, mux)
+		lc, err := c.NewLinkCode(context.Background(), "discord-42")
+		if err != nil || lc.Code != "1234-5678" || lc.Path != want {
+			t.Errorf("link_path %s: got %+v, %v; want path %q", path, lc, err, want)
+		}
 	}
 }
 

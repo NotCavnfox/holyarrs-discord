@@ -71,6 +71,12 @@
       "help": "An https://discord.gg/... invite. Shown as text on the Home card and on the owner's Discord page in HolyArrs."
     },
     {
+      "key": "holyarrs_url",
+      "label": "HolyArrs address",
+      "type": "text",
+      "help": "The address your members open HolyArrs at, like https://media.example.com. With it set, /link also shows a button that opens My account with the code filled in (HolyArrs 1.3.18 or newer). Leave empty for the code alone."
+    },
+    {
       "key": "dashboard_channel_id",
       "label": "Dashboard channel id",
       "type": "text",

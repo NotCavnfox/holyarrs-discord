@@ -270,6 +270,58 @@ func TestFeatureShape(t *testing.T) {
 
 // ---- /link and adoption ----
 
+// lastRows is the button rows of the newest reply.
+func (r *rig) lastRows(t *testing.T) [][]core.Button {
+	t.Helper()
+	var rows [][]core.Button
+	for _, c := range r.dc.Calls() {
+		if c.Method == "Respond" || c.Method == "FollowUp" {
+			rows = c.Args[1].(core.Message).Rows
+		}
+	}
+	return rows
+}
+
+// With the HolyArrs address set and a HolyArrs that sends the link path,
+// /link also gets a button that opens My account with the code filled in.
+// The code stays in the text for anyone who would rather type it.
+func TestLinkButton(t *testing.T) {
+	r := newRig(t)
+	r.deps.Cfg.HolyArrsURL = "https://media.example.com"
+	r.restart()
+	r.ha.LinkPath = "/holyarrs/settings/account?link=" + testCode
+	reply := r.cmd(t, "link", dA)
+	wantContains(t, reply, "`"+testCode+"`", "Link in HolyArrs", whereToEnter, "type this code")
+	rows := r.lastRows(t)
+	if len(rows) != 1 || len(rows[0]) != 1 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	b := rows[0][0]
+	want := "https://media.example.com/holyarrs/settings/account?link=" + testCode
+	if b.Style != core.ButtonLink || b.URL != want || b.CustomID != "" || b.Label != "Link in HolyArrs" {
+		t.Fatalf("button = %+v, want a link button to %s", b, want)
+	}
+}
+
+// Without the address, or on a HolyArrs older than 1.3.18 (no link path),
+// /link is the code and the steps to type it, as before.
+func TestLinkWithoutButton(t *testing.T) {
+	for name, set := range map[string]func(r *rig){
+		"no address":   func(r *rig) { r.ha.LinkPath = "/settings/account?link=" + testCode },
+		"no link path": func(r *rig) { r.deps.Cfg.HolyArrsURL = "https://media.example.com"; r.restart() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			set(r)
+			reply := r.cmd(t, "link", dA)
+			wantContains(t, reply, "`"+testCode+"`", "Sign in to HolyArrs", whereToEnter, "type this code")
+			if strings.Contains(reply, "Link in HolyArrs") || len(r.lastRows(t)) != 0 {
+				t.Fatalf("a button without an address and a path: %q %+v", reply, r.lastRows(t))
+			}
+		})
+	}
+}
+
 func TestLinkHappyPath(t *testing.T) {
 	r := newRig(t)
 	reply := r.cmd(t, "link", dA)
