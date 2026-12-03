@@ -6,23 +6,55 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- A grid tile that leaves out a stored poster now logs why (a reason and size, never a name).
-- The `drew tile` log line says `listed` for posters HolyArrs lists, since a listed poster can be
-  missing from its store.
-
 ### Added
 
+- `/random`: a random movie or show from the library, shown to the channel with its poster.
+  `kind:movie` or `kind:show` narrows it. Only titles that have files are picked.
+  ([#2](https://github.com/NotCavnfox/holyarrs-discord/issues/2))
+- `/leaderboard`: the top watchers of this week or of all time (`period:all`), shown only to you,
+  with your own place. Names appear only for members who opted in with
+  `/privacy show_watching:on`. ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
+- Weekly recap: a post in the announcements channel with the week's new titles and top watchers.
+  Two new settings choose the day (Sunday, or Off) and the hour in UTC (18).
+  ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
+- `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
+  A web-app request that is still waiting for approval, or was declined, cannot be seen by a
+  plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))
 - Staff alerts: with a staff channel set, the bot posts failed downloads, refused imports, health
   warnings and recoveries, a folder that cannot be reached, low disk space and titles that need a
   decision. A burst becomes one summary, and the same alert is not repeated within 6 hours. This
   adds six events, so after the update HolyArrs holds the plugin until the owner approves it on
   the Plugins page. ([#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32))
 
+### Changed
+
+- Sharper poster grids: Recently added and Coming up are drawn from the full-size posters, scaled
+  down in the bot, instead of HolyArrs's 250 px copies. Every grid is drawn once more after the
+  update. A poster over 5 MB or 8 megapixels still uses the small copy.
+  ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
+- The `drew tile` log line says `small` for posters drawn from the small copy.
+
+## [1.0.1] - 2026-11-29
+
+### Changed
+
+- A grid tile that leaves out a stored poster now logs why (a reason and size, never a name).
+- The `drew tile` log line says `listed` for posters HolyArrs lists, since a listed poster can be
+  missing from its store.
+
 ### Docs
 
 - README: a sample grid picture, and a known limit for posters HolyArrs lists but no longer holds.
+
+### Fixed
+
+- A member was told a request "is now available" as soon as it was approved, before any file
+  existed, and the real message was then skipped. HolyArrs adds an approved title to the library
+  right away, and the bot read that as available. The DM now goes out only on HolyArrs's own
+  "request available" event.
+- For the same reason a new-title post could go out for a title with no file. The post now waits
+  for the first import. This needs one more event, `library.import`: after the update HolyArrs
+  holds the plugin until the owner approves it on the Plugins page.
 
 ## [1.0.0] - 2026-11-26
 
@@ -50,4 +82,5 @@ First release. Needs HolyArrs 1.3.2 or newer.
 - Security: two hosts only (`discord.com` and `gateway.discord.gg`), no red-warning permission,
   and logs that hold counts only: no ids, names, titles or invite link.
 
+[1.0.1]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.1
 [1.0.0]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.0

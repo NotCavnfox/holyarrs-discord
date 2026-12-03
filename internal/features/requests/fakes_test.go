@@ -21,12 +21,16 @@ type fakeHA struct {
 	mu          sync.Mutex
 	recent      []core.Title
 	recentErr   error
+	library     []core.TitleRef
+	libraryErr  error
 	titles      map[core.TitleID]core.Title
 	poster      []byte
 	posterType  string
 	posterErr   error
 	art         map[string][]byte // Artwork, by ref
 	artErr      map[string]error
+	small       map[string][]byte // Thumbnail, by ref
+	smallErr    map[string]error
 	artAsked    []string
 	people      []core.PersonWatch
 	peopleErr   error
@@ -71,6 +75,15 @@ func (h *fakeHA) RecentlyAdded(_ context.Context, limit int) ([]core.Title, erro
 	}
 	return out, nil
 }
+func (h *fakeHA) LibraryTitles(context.Context) ([]core.TitleRef, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.hit("library")
+	if h.libraryErr != nil {
+		return nil, h.libraryErr
+	}
+	return append([]core.TitleRef(nil), h.library...), nil
+}
 func (h *fakeHA) Title(_ context.Context, id core.TitleID) (core.Title, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -87,13 +100,7 @@ func (h *fakeHA) Poster(context.Context, core.TitleID) ([]byte, string, error) {
 	h.hit("poster")
 	return h.poster, h.posterType, h.posterErr
 }
-func (h *fakeHA) Artwork(context.Context, string) ([]byte, string, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.hit("artwork-full")
-	return nil, "", core.ErrNotFound
-}
-func (h *fakeHA) Thumbnail(_ context.Context, ref string) ([]byte, string, error) {
+func (h *fakeHA) Artwork(_ context.Context, ref string) ([]byte, string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.hit("artwork")
@@ -102,6 +109,19 @@ func (h *fakeHA) Thumbnail(_ context.Context, ref string) ([]byte, string, error
 		return nil, "", err
 	}
 	data, ok := h.art[ref]
+	if !ok {
+		return nil, "", core.ErrNotFound
+	}
+	return data, "image/jpeg", nil
+}
+func (h *fakeHA) Thumbnail(_ context.Context, ref string) ([]byte, string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.hit("artwork-small")
+	if err := h.smallErr[ref]; err != nil {
+		return nil, "", err
+	}
+	data, ok := h.small[ref]
 	if !ok {
 		return nil, "", core.ErrNotFound
 	}

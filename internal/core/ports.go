@@ -17,6 +17,7 @@ var (
 	ErrAlreadyAvailable = errors.New("already in the library")
 	ErrAlreadyLinked    = errors.New("that HolyArrs user is linked to another Discord member")
 	ErrUnsupported      = errors.New("this HolyArrs is too old for that") // the route does not exist
+	ErrTooLarge         = errors.New("larger than the size cap")          // an answer over the bytes the caller allows
 )
 
 // HolyArrs is the port to the HolyArrs server. Implemented by
@@ -37,12 +38,16 @@ type HolyArrs interface {
 	RemoveLink(ctx context.Context, user UserID) error
 
 	RecentlyAdded(ctx context.Context, limit int) ([]Title, error)
+	// LibraryTitles lists every title in the library, ids and kinds only,
+	// including titles that have no files yet.
+	LibraryTitles(ctx context.Context) ([]TitleRef, error)
 	Title(ctx context.Context, id TitleID) (Title, error)
 	// Poster returns the stored poster bytes and their content type.
 	Poster(ctx context.Context, id TitleID) (data []byte, contentType string, err error)
 	// Artwork returns the stored picture a Title.Artwork names: at most 5 MB
 	// of JPEG, PNG or WebP. ErrNotFound when there is no such picture,
-	// ErrForbidden without the library.artwork.read permission.
+	// ErrForbidden without the library.artwork.read permission, ErrTooLarge
+	// when the picture is over 5 MB.
 	Artwork(ctx context.Context, ref string) (data []byte, contentType string, err error)
 	// Thumbnail returns the same picture at HolyArrs's small size: a JPEG of
 	// at most 250 pixels a side and at most 1 MB. Errors as for Artwork.

@@ -31,11 +31,12 @@ type titleWire struct {
 	Overview *string  `json:"overview"`
 	Artwork  []string `json:"artwork"`
 	AddedAt  flexTime `json:"added_at"`
+	Size     flexInt  `json:"size_bytes"`
 }
 
 func (w titleWire) title() core.Title {
 	t := core.Title{ID: core.TitleID(w.ID), Name: w.Name, Year: int(w.Year), Kind: mapKind(w.Kind),
-		AddedAt: w.AddedAt.Time, PosterURL: firstPublic(w.Artwork), Artwork: firstStored(w.Artwork)}
+		AddedAt: w.AddedAt.Time, PosterURL: firstPublic(w.Artwork), Artwork: firstStored(w.Artwork), SizeBytes: int64(w.Size)}
 	if w.Overview != nil {
 		t.Overview = *w.Overview
 	}
@@ -74,6 +75,27 @@ func (c *Client) RecentlyAdded(ctx context.Context, limit int) ([]core.Title, er
 			Kind: mapKind(a.Kind), AddedAt: a.At.Time, PosterURL: publicURL(a.Poster), Artwork: storedArtwork(a.Poster)})
 	}
 	return titles, nil
+}
+
+// LibraryTitles lists every title in the library through the brief titles
+// list, keeping only each id and kind. Entries without an id are left out.
+func (c *Client) LibraryTitles(ctx context.Context) ([]core.TitleRef, error) {
+	var out struct {
+		Titles []struct {
+			ID   flexInt `json:"id"`
+			Kind string  `json:"kind"`
+		} `json:"titles"`
+	}
+	if err := c.getJSON(ctx, "/api/v1/titles", url.Values{"brief": {"1"}}, &out); err != nil {
+		return nil, err
+	}
+	refs := make([]core.TitleRef, 0, len(out.Titles))
+	for _, t := range out.Titles {
+		if t.ID > 0 {
+			refs = append(refs, core.TitleRef{ID: core.TitleID(t.ID), Kind: mapKind(t.Kind)})
+		}
+	}
+	return refs, nil
 }
 
 func (c *Client) titleWire(ctx context.Context, id core.TitleID) (titleWire, error) {

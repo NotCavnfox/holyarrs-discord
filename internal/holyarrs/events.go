@@ -133,6 +133,7 @@ func readLine(br *bufio.Reader, limit int) (line []byte, tooLong bool, err error
 
 var eventTypes = map[string]core.EventType{
 	"library.add":       core.EventTitleAdded,
+	"library.import":    core.EventTitleImported,
 	"request.made":      core.EventRequestCreated,
 	"request.approved":  core.EventRequestApproved,
 	"request.declined":  core.EventRequestDeclined,

@@ -46,6 +46,15 @@ type Title struct {
 	// HolyArrs.Artwork. Empty when it has none. It is opaque and not a URL
 	// Discord could fetch.
 	Artwork string
+	// SizeBytes is how much the title's files take on disk; 0 for a title
+	// with no files yet. Set by HolyArrs.Title only.
+	SizeBytes int64
+}
+
+// TitleRef names one library title without its details.
+type TitleRef struct {
+	ID   TitleID
+	Kind Kind
 }
 
 // PersonWatch is the polled watch total for one media-server account.
@@ -112,7 +121,11 @@ type SearchResult struct {
 type EventType string
 
 const (
+	// EventTitleAdded: a title joined the library. It often has no file yet
+	// (an approved request is added as wanted). EventTitleImported: a file
+	// of the title was imported.
 	EventTitleAdded       EventType = "title.added"
+	EventTitleImported    EventType = "title.imported"
 	EventRequestCreated   EventType = "request.created"
 	EventRequestApproved  EventType = "request.approved"
 	EventRequestAvailable EventType = "request.available"
@@ -186,7 +199,12 @@ type Config struct {
 	EnableAnnounce   bool
 	EnableRequests   bool
 	EnableHomeWidget bool
-	DataDir          string
-	HolyArrsTarget   string
-	HolyArrsToken    string
+	// RecapOn says whether the weekly recap is posted. The week ends on
+	// RecapDay at RecapHour (UTC) either way: /leaderboard counts from then.
+	RecapOn        bool
+	RecapDay       time.Weekday
+	RecapHour      int
+	DataDir        string
+	HolyArrsTarget string
+	HolyArrsToken  string
 }
