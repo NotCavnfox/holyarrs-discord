@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -24,11 +26,26 @@ const (
 	// maxQueue caps the events waiting for the worker. A replay burst of a
 	// thousand events fits; beyond the cap the newest are dropped and logged.
 	maxQueue = 2000
-	colorNew = 0x57F287
+	// maxTries is how many flushes in a row a post or a title's ready DMs
+	// may fail for a reason that may pass (HolyArrs busy, Discord down)
+	// before they are given up. Tries are one window apart.
+	maxTries = 3
+	// maxReadyRetries caps the titles whose ready DMs wait for another try.
+	maxReadyRetries = 50
+	colorNew        = 0x57F287
 )
 
+// announcedDoc is the saved state. Keys holds the ready-DM keys, the newest
+// maxKeys. Added holds every title that was posted or was already in the
+// library when the set was first filled; it is never trimmed, because a
+// title that dropped out would be posted as new again on its next import
+// (every episode of a show is an import). Seeded says the library was read
+// into Added once: a file without it (a fresh install, or one written before
+// Added existed) gets that read on the next start.
 type announcedDoc struct {
-	Keys []string `json:"keys"`
+	Keys   []string       `json:"keys"`
+	Added  []core.TitleID `json:"added,omitempty"`
+	Seeded bool           `json:"seeded,omitempty"`
 }
 
 // Feature is the announcer. The receive goroutine only moves events from the
@@ -42,8 +59,12 @@ type Feature struct {
 	loaded     bool
 	keys       []string
 	seen       map[string]bool
+	added      map[core.TitleID]bool // posted, or in the library before the first run
+	seeded     bool                  // added holds the library as it was on the first run
 	pending    []core.TitleID
 	pendingSet map[core.TitleID]bool
+	tries      map[core.TitleID]int // failed flushes of a pending title
+	readyRetry []readyTry           // titles whose ready DMs failed, oldest first
 
 	// events is subscribed in New so nothing published before Run is lost.
 	events <-chan core.Event
@@ -64,8 +85,9 @@ func New(d core.Deps) *Feature {
 	}
 	f := &Feature{
 		d: d, window: defaultWindow, batchMax: defaultBatchMax,
-		seen: map[string]bool{}, pendingSet: map[core.TitleID]bool{},
-		wake: make(chan struct{}, 1),
+		seen: map[string]bool{}, added: map[core.TitleID]bool{}, pendingSet: map[core.TitleID]bool{},
+		tries: map[core.TitleID]int{},
+		wake:  make(chan struct{}, 1),
 	}
 	if d.Cfg.EnableAnnounce && d.Events != nil {
 		f.events = d.Events.Subscribe(f.Name())
@@ -92,10 +114,21 @@ func (f *Feature) Run(ctx context.Context) error {
 		f.receive(ctx)
 	}()
 	defer func() { <-received }()
+	// Note the library before the first event is handled, so a title that
+	// joins from now on is still new. On failure flush tries again.
+	if f.d.Cfg.AnnounceChannel != "" {
+		f.seed(ctx)
+	}
 	f.signal() // events queued before a restart
 
 	var timer *time.Timer
 	var flushC <-chan time.Time
+	arm := func() {
+		if flushC == nil && f.owed() {
+			timer = time.NewTimer(f.window)
+			flushC = timer.C
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -114,13 +147,13 @@ func (f *Feature) Run(ctx context.Context) error {
 			if !ok {
 				continue
 			}
-			if f.handle(ctx, ev) && flushC == nil {
-				timer = time.NewTimer(f.window)
-				flushC = timer.C
-			}
+			f.handle(ctx, ev)
+			arm()
 		case <-flushC:
 			flushC = nil
 			f.flush(ctx)
+			f.retryReady(ctx)
+			arm() // what failed is tried again one window later
 		}
 	}
 }
@@ -201,6 +234,16 @@ func (f *Feature) signal() {
 	}
 }
 
+// owed reports whether a flush has work: titles to post, or ready DMs to
+// try again.
+func (f *Feature) owed() bool { return len(f.pending) > 0 || len(f.readyRetry) > 0 }
+
+// mayPass reports whether a failed call is worth trying again: not when the
+// thing is gone or the plugin is not allowed to do it.
+func mayPass(err error) bool {
+	return !errors.Is(err, core.ErrNotFound) && !errors.Is(err, core.ErrForbidden) && !errors.Is(err, core.ErrUnsupported)
+}
+
 // handle reacts to one event. It reports whether a title was queued, which
 // means a flush is now owed.
 func (f *Feature) handle(ctx context.Context, ev core.Event) bool {
@@ -213,7 +256,11 @@ func (f *Feature) handle(ctx context.Context, ev core.Event) bool {
 		// "available" here: that is HolyArrs's call (request.available).
 		return f.queue(ev.TitleID)
 	case core.EventRequestAvailable:
-		f.notifyReady(ctx, ev.TitleID)
+		if f.notifyReady(ctx, ev.TitleID) {
+			f.readyLater(ev.TitleID)
+		} else {
+			f.readyDone(ev.TitleID)
+		}
 	}
 	return false
 }
@@ -229,12 +276,30 @@ func (f *Feature) load() {
 		return
 	}
 	for _, k := range doc.Keys {
+		// Files from before Added existed kept posted titles here, as
+		// "added:<id>" next to the ready keys; they move to the set.
+		if rest, ok := strings.CutPrefix(k, "added:"); ok {
+			if id, err := strconv.ParseInt(rest, 10, 64); err == nil && id > 0 {
+				f.added[core.TitleID(id)] = true
+			}
+			continue
+		}
 		f.mark(k)
 	}
+	for _, id := range doc.Added {
+		f.added[id] = true
+	}
+	f.seeded = doc.Seeded
 }
 
 func (f *Feature) save() {
-	if err := f.d.Store.Save(storeDoc, announcedDoc{Keys: f.keys}); err != nil {
+	added := make([]core.TitleID, 0, len(f.added))
+	for id := range f.added {
+		added = append(added, id)
+	}
+	slices.Sort(added)
+	doc := announcedDoc{Keys: f.keys, Added: added, Seeded: f.seeded}
+	if err := f.d.Store.Save(storeDoc, doc); err != nil {
 		f.d.Log.Warn("announce: save", "err", err)
 	}
 }
@@ -254,10 +319,31 @@ func (f *Feature) mark(key string) {
 	}
 }
 
-func addedKey(id core.TitleID) string { return fmt.Sprintf("added:%d", id) }
+// seed puts every title that is in the library now into the added set, once
+// per install. Without it the next import of a title that was there before
+// the bot (a new episode of an ongoing show) would be posted as new. It
+// reports whether the set is seeded.
+func (f *Feature) seed(ctx context.Context) bool {
+	f.load()
+	if f.seeded {
+		return true
+	}
+	refs, err := f.d.HA.LibraryTitles(ctx)
+	if err != nil {
+		f.d.Log.Warn("announce: library list", "err", err)
+		return false
+	}
+	for _, r := range refs {
+		f.added[r.ID] = true
+	}
+	f.seeded = true
+	f.save()
+	f.d.Log.Info("announce: noted the titles already in the library", "titles", len(refs))
+	return true
+}
 
 func (f *Feature) queue(id core.TitleID) bool {
-	if f.d.Cfg.AnnounceChannel == "" || id == 0 || f.seen[addedKey(id)] || f.pendingSet[id] {
+	if f.d.Cfg.AnnounceChannel == "" || id == 0 || f.added[id] || f.pendingSet[id] {
 		return false
 	}
 	f.pendingSet[id] = true
@@ -274,17 +360,34 @@ func (f *Feature) flush(ctx context.Context) {
 	if len(ids) == 0 {
 		return
 	}
+	if !f.seed(ctx) {
+		// Without the library's list a new episode of an old show looks
+		// like a new title, so nothing is posted.
+		f.d.Log.Warn("announce: not posting until the library can be read", "titles", len(ids))
+		f.retry(ids)
+		return
+	}
+	// Only a lookup or a post that failed goes in again: a title whose post
+	// went out is never retried, so nothing is posted twice.
+	var again []core.TitleID
+	defer func() { f.retry(again) }()
 	titles := make([]core.Title, 0, len(ids))
 	for _, id := range ids {
+		if f.added[id] {
+			delete(f.tries, id) // already in the library when it was first read
+			continue
+		}
 		t, err := f.d.HA.Title(ctx, id)
 		if err != nil {
 			f.d.Log.Warn("announce: title lookup", "title", int64(id), "err", err)
+			f.failed(&again, id, err)
 			continue
 		}
 		if t.ID == 0 {
 			t.ID = id
 		}
 		if t.SizeBytes <= 0 {
+			delete(f.tries, id)
 			continue // no file yet: posted when one is imported
 		}
 		titles = append(titles, t)
@@ -296,10 +399,13 @@ func (f *Feature) flush(ctx context.Context) {
 	if len(titles) > f.batchMax {
 		if _, err := f.d.DC.Send(ctx, ch, summaryMessage(titles, f.d.Now())); err != nil {
 			f.d.Log.Warn("announce: post summary", "err", err)
+			for _, t := range titles {
+				f.failed(&again, t.ID, err)
+			}
 			return
 		}
 		for _, t := range titles {
-			f.mark(addedKey(t.ID))
+			f.posted(t.ID)
 		}
 		f.save()
 		return
@@ -308,13 +414,50 @@ func (f *Feature) flush(ctx context.Context) {
 	for _, t := range titles {
 		if _, err := f.d.DC.Send(ctx, ch, f.titleMessage(ctx, t)); err != nil {
 			f.d.Log.Warn("announce: post title", "title", int64(t.ID), "err", err)
+			f.failed(&again, t.ID, err)
 			continue
 		}
-		f.mark(addedKey(t.ID))
+		f.posted(t.ID)
 		posted = true
 	}
 	if posted {
 		f.save()
+	}
+}
+
+func (f *Feature) posted(id core.TitleID) {
+	f.added[id] = true
+	delete(f.tries, id)
+}
+
+// failed adds a title whose lookup or post failed to again when the error
+// may pass, and forgets its tries when it does not.
+func (f *Feature) failed(again *[]core.TitleID, id core.TitleID, err error) {
+	if mayPass(err) {
+		*again = append(*again, id)
+	} else {
+		delete(f.tries, id)
+	}
+}
+
+// retry puts titles back for the next flush, one window later. A title that
+// failed maxTries flushes in a row is given up.
+func (f *Feature) retry(ids []core.TitleID) {
+	lost := 0
+	for _, id := range ids {
+		f.tries[id]++
+		if f.tries[id] >= maxTries {
+			delete(f.tries, id)
+			lost++
+			continue
+		}
+		if !f.pendingSet[id] {
+			f.pendingSet[id] = true
+			f.pending = append(f.pending, id)
+		}
+	}
+	if lost > 0 {
+		f.d.Log.Warn("announce: gave up posting titles", "titles", lost, "tries", maxTries)
 	}
 }
 
@@ -387,18 +530,66 @@ func readyKey(id core.TitleID, discordID string) string {
 	return fmt.Sprintf("ready:%d:%s", id, discordID)
 }
 
+// readyTry is a title whose ready DMs failed, and how many tries that was.
+type readyTry struct {
+	id    core.TitleID
+	tries int
+}
+
+// readyLater keeps a title whose ready DMs failed for another try on the
+// next flush. A title already waiting keeps its count.
+func (f *Feature) readyLater(id core.TitleID) {
+	for _, r := range f.readyRetry {
+		if r.id == id {
+			return
+		}
+	}
+	if len(f.readyRetry) >= maxReadyRetries {
+		f.d.Log.Warn("announce: too many ready messages waiting, dropping one", "cap", maxReadyRetries)
+		return
+	}
+	f.readyRetry = append(f.readyRetry, readyTry{id: id, tries: 1})
+}
+
+// readyDone forgets a waiting title whose ready DMs have all gone out.
+func (f *Feature) readyDone(id core.TitleID) {
+	f.readyRetry = slices.DeleteFunc(f.readyRetry, func(r readyTry) bool { return r.id == id })
+}
+
+// retryReady tries the waiting ready DMs again. A member who was told has a
+// ready key and is skipped, so only the failed DMs are sent again.
+func (f *Feature) retryReady(ctx context.Context) {
+	list := f.readyRetry
+	f.readyRetry = nil
+	lost := 0
+	for _, r := range list {
+		if !f.notifyReady(ctx, r.id) {
+			continue
+		}
+		if r.tries++; r.tries >= maxTries {
+			lost++
+			continue
+		}
+		f.readyRetry = append(f.readyRetry, r)
+	}
+	if lost > 0 {
+		f.d.Log.Warn("announce: gave up ready messages", "titles", lost, "tries", maxTries)
+	}
+}
+
 // notifyReady DMs every linked person who asked for a title that is now in
 // the library and has alerts on, once per title and member. HolyArrs gives a plugin no list of
 // requests, so this works from the title: an event without a title id is
-// ignored.
-func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) {
+// ignored. It reports whether something failed that may pass (the lookup of
+// who asked, or a DM), so the title is worth another try.
+func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) (retry bool) {
 	if id == 0 {
-		return
+		return false
 	}
 	asked, err := f.d.HA.AskedBy(ctx, []core.TitleID{id})
 	if err != nil {
 		f.d.Log.Warn("announce: asked-by lookup", "title", int64(id), "err", err)
-		return
+		return mayPass(err)
 	}
 	var to []string
 	told := map[string]bool{}
@@ -412,13 +603,13 @@ func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) {
 		to = append(to, link.DiscordID)
 	}
 	if len(to) == 0 {
-		return
+		return false
 	}
 	label := "A title you asked for"
 	t, err := f.d.HA.Title(ctx, id)
 	switch {
 	case errors.Is(err, core.ErrNotFound):
-		return // not in the library after all: a later event will carry it
+		return false // not in the library after all: a later event will carry it
 	case err != nil:
 		f.d.Log.Warn("announce: title lookup", "title", int64(id), "err", err)
 	case t.Name != "":
@@ -430,6 +621,7 @@ func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) {
 		err := f.d.DC.DM(ctx, discordID, msg)
 		if err != nil && !errors.Is(err, core.ErrForbidden) {
 			f.d.Log.Warn("announce: dm", "title", int64(id), "err", err)
+			retry = retry || mayPass(err)
 			continue
 		}
 		// Sent, or DMs are closed: either way do not try again.
@@ -439,4 +631,5 @@ func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) {
 	if changed {
 		f.save()
 	}
+	return retry
 }

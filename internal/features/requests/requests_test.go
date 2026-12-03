@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -891,5 +892,99 @@ func TestWebAppRequestFirstSeenWhenAvailable(t *testing.T) {
 	}
 	if _, _, dms, _, _ := r.dc.snap(); len(dms) != 0 {
 		t.Errorf("DMs = %+v", dms)
+	}
+}
+
+// gatedHA holds every AskedBy call until the gate opens, like a HolyArrs
+// that is slow to answer (429 backoff during a replay burst).
+type gatedHA struct {
+	*fakeHA
+	gate    chan struct{}
+	waiting atomic.Int32
+}
+
+func (h *gatedHA) AskedBy(ctx context.Context, ids []core.TitleID) (map[core.TitleID][]core.UserID, error) {
+	h.waiting.Add(1)
+	select {
+	case <-h.gate:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return h.fakeHA.AskedBy(ctx, ids)
+}
+
+// A replay burst is taken off the bus at once while the worker is stuck in
+// a HolyArrs call, so the bus never waits on this feature; every event is
+// still handled once HolyArrs answers, in order.
+func TestBurstIsAbsorbedWhileHolyArrsIsSlow(t *testing.T) {
+	const n = 1000
+	r := onRig()
+	ha := &gatedHA{fakeHA: r.ha, gate: make(chan struct{})}
+	r.deps.HA = ha
+	ev := &countingEvents{ch: make(chan core.Event)} // unbuffered: a send needs the receiver
+	r.deps.Events = ev
+	f := New(r.deps)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- f.Run(ctx) }()
+
+	approved := func(i int) core.Event {
+		return core.Event{Type: core.EventRequestApproved, RequestID: fmt.Sprint("r", i), TitleID: core.TitleID(i)}
+	}
+	ev.ch <- approved(1)
+	if !waitFor(func() bool { return ha.waiting.Load() > 0 }) {
+		t.Fatal("the worker never asked HolyArrs about the first event")
+	}
+	for i := 2; i <= n; i++ {
+		select {
+		case ev.ch <- approved(i):
+		case <-time.After(2 * time.Second):
+			t.Fatalf("event %d was not taken: the receive loop is blocked on HolyArrs", i)
+		}
+	}
+	close(ha.gate)
+	if !waitFor(func() bool { return r.ha.count("askedby") == n }) {
+		t.Fatalf("handled %d of %d events", r.ha.count("askedby"), n)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	r.ha.mu.Lock()
+	defer r.ha.mu.Unlock()
+	for i, ids := range r.ha.asked {
+		if len(ids) != 1 || ids[0] != core.TitleID(i+1) {
+			t.Fatalf("event %d handled out of order: %v", i+1, ids)
+		}
+	}
+}
+
+func TestQueueIsCappedAndFiltered(t *testing.T) {
+	f := New(onRig().deps)
+	f.enqueue(core.Event{Type: core.EventTitleImported, TitleID: 1})
+	f.enqueue(core.Event{Type: core.EventRequestCreated, TitleID: 1})
+	if f.queued() != 0 {
+		t.Fatalf("queued an event the worker ignores: %d", f.queued())
+	}
+	for i := 1; i <= maxQueue+500; i++ {
+		f.enqueue(core.Event{Type: core.EventRequestApproved, TitleID: core.TitleID(i)})
+	}
+	if maxQueue != 2000 || f.queued() != maxQueue {
+		t.Fatalf("queued = %d, cap = %d", f.queued(), maxQueue)
+	}
+	for i := 1; i <= maxQueue; i++ { // oldest first, the overflow is what was lost
+		ev, ok := f.pop()
+		if !ok || ev.TitleID != core.TitleID(i) {
+			t.Fatalf("pop %d = %v %v", i, ev.TitleID, ok)
+		}
+	}
+	if _, ok := f.pop(); ok || f.queued() != 0 {
+		t.Fatal("queue not empty")
+	}
+	for _, typ := range []core.EventType{core.EventLinkRemoved, core.EventRequestDeclined, core.EventRequestAvailable} {
+		f.enqueue(core.Event{Type: typ})
+	}
+	if f.queued() != 3 {
+		t.Fatalf("queued = %d, want the 3 events handleEvent acts on", f.queued())
 	}
 }
