@@ -122,6 +122,7 @@ type call struct {
 	forUser core.UserID   // sets X-Holyarrs-For-User
 	timeout time.Duration // 0: the default call timeout
 	limit   int64         // 0: maxBody
+	noRetry bool          // a 429 comes straight back instead of being retried
 }
 
 // shown is the path for errors and logs: they are counts only, no user ids.
@@ -203,7 +204,7 @@ func (c *Client) do(ctx context.Context, cl call) (*reply, error) {
 			ae.kind = core.ErrLimit
 			return nil, ae
 		}
-		if attempt >= len(c.backoff) {
+		if cl.noRetry || attempt >= len(c.backoff) {
 			return nil, ae
 		}
 		wait := retryAfter(rep.header)

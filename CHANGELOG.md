@@ -35,6 +35,11 @@ All notable changes to this plugin are listed here. The format follows
   will remove, soonest first, with when each goes. It says "Nothing is leaving soon." when the
   list is empty. Needs HolyArrs 1.3.18; on an older HolyArrs the tile is not made. The self-check
   has a new `leaving_soon` line.
+- Posters for Coming up (and Recently added) titles that HolyArrs has not stored but knows from
+  TMDB: the bot reads them through HolyArrs, which fetches and keeps them. The bot still calls no
+  other host. When HolyArrs asks it to wait, that cell shows the title's name and the poster is
+  tried again on the next refreshes. Posters from other sites (TVmaze) still show the name.
+  ([#11](https://github.com/NotCavnfox/holyarrs-discord/issues/11))
 
 ### Changed
 

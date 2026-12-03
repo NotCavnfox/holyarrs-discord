@@ -523,7 +523,7 @@ func TestRecentlyAddedTitleAndPoster(t *testing.T) {
 		!got[0].AddedAt.Equal(time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC)) {
 		t.Errorf("first %+v", got[0])
 	}
-	if got[1].ID != 3 || got[1].PosterURL != "https://image.tmdb.org/t/p/w500/x.jpg" || got[1].Artwork != "" || got[2].Kind != core.KindAlbum || !got[2].AddedAt.IsZero() {
+	if got[1].ID != 3 || got[1].PosterURL != "https://image.tmdb.org/t/p/w500/x.jpg" || got[1].Artwork != "/api/v1/artwork/tmdb/w500/x.jpg" || got[2].Kind != core.KindAlbum || !got[2].AddedAt.IsZero() {
 		t.Errorf("rest %+v %+v", got[1], got[2])
 	}
 	if got, _ := c.RecentlyAdded(ctx, 1); len(got) != 1 {
@@ -588,6 +588,73 @@ func TestRecentlyAddedTitleAndPoster(t *testing.T) {
 	}
 	if artCalls != before {
 		t.Errorf("%d calls for refs that are not stored pictures", artCalls-before)
+	}
+}
+
+// A poster HolyArrs holds only as a TMDB link is read through HolyArrs's own
+// TMDB route, which fetches and keeps the picture: the plugin never calls
+// TMDB. Anything else that is not stored stays without artwork.
+func TestTMDBPosterRef(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://image.tmdb.org/t/p/w500/abc_D-1.jpg":                         "/api/v1/artwork/tmdb/w500/abc_D-1.jpg",
+		"https://image.tmdb.org/t/p/w342/a.png":                               "/api/v1/artwork/tmdb/w342/a.png",
+		"https://image.tmdb.org/t/p/h632/a.webp":                              "/api/v1/artwork/tmdb/h632/a.webp",
+		"https://image.tmdb.org/t/p/original/abc.jpg":                         "/api/v1/artwork/tmdb/w500/abc.jpg", // a poster-sized copy, not the original
+		"/api/v1/artwork/p9.jpg":                                              "/api/v1/artwork/p9.jpg",
+		"https://image.tmdb.org/t/p/w501/abc.jpg":                             "",
+		"https://image.tmdb.org/t/p/w500/abc.gif":                             "",
+		"https://image.tmdb.org/t/p/w500/a.b.jpg":                             "",
+		"https://image.tmdb.org/t/p/w500/.jpg":                                "",
+		"https://image.tmdb.org/t/p/w500/x/abc.jpg":                           "",
+		"https://image.tmdb.org/t/p/w500/abc.jpg?x=1":                         "",
+		"https://image.tmdb.org/t/p/w500/../abc.jpg":                          "",
+		"http://image.tmdb.org/t/p/w500/abc.jpg":                              "",
+		"https://image.tmdb.org.evil/t/p/w500/abc.jpg":                        "",
+		"https://static.tvmaze.com/uploads/images/a.jpg":                      "",
+		"https://meta.example/v1/img/tmdb/w500/abc.jpg":                       "",
+		"https://image.tmdb.org/t/p/w500/" + strings.Repeat("a", 80) + ".jpg": "",
+		"": "",
+	} {
+		if got := posterRef(in); got != want {
+			t.Errorf("posterRef(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The TMDB route answers 429 with Retry-After when HolyArrs may fetch no more
+// new pictures for now. That read is not retried: the cell shows the title
+// this round. The small copy of a TMDB poster is TMDB's own w185 size.
+func TestTMDBArtworkReads(t *testing.T) {
+	var calls atomic.Int32
+	busy := true
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/artwork/tmdb/{size}/{file}", func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.RawQuery != "" {
+			t.Errorf("query %q", r.URL.RawQuery)
+		}
+		if busy {
+			w.Header().Set("Retry-After", "60")
+			http.Error(w, "too many new pictures, try again in a minute", http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write([]byte(r.PathValue("size") + "/" + r.PathValue("file")))
+	})
+	c, sl := newTest(t, mux)
+	ctx := context.Background()
+	ref := posterRef("https://image.tmdb.org/t/p/w500/abc.jpg")
+	_, _, err := c.Artwork(ctx, ref)
+	if !errors.Is(err, core.ErrRateLimited) || calls.Load() != 1 || len(sl.all()) != 0 {
+		t.Fatalf("err %v, calls %d, sleeps %v", err, calls.Load(), sl.all())
+	}
+	busy = false
+	c.now = func() time.Time { return time.Now().Add(2 * time.Minute) } // past the wait HolyArrs asked for
+	if data, ct, err := c.Artwork(ctx, ref); err != nil || string(data) != "w500/abc.jpg" || ct != "image/jpeg" {
+		t.Errorf("artwork %q %q %v", data, ct, err)
+	}
+	if data, _, err := c.Thumbnail(ctx, ref); err != nil || string(data) != "w185/abc.jpg" {
+		t.Errorf("thumbnail %q %v", data, err)
 	}
 }
 
@@ -670,7 +737,7 @@ func TestUpcoming(t *testing.T) {
 		_, _ = w.Write([]byte(`{"dates":[
 			{"title_id":2,"name":"Dune","year":2021,"kind":"digital","date":"2026-11-30T00:00:00Z","timed":false,"poster":"/api/v1/artwork/d.jpg"},
 			{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-26T20:00:00Z","season":2,"episode":5,"episode_name":"The Bridge","timed":true},
-			{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-27T20:00:00Z","season":2,"episode":6},
+			{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-27T20:00:00Z","season":2,"episode":6,"poster":"https://image.tmdb.org/t/p/w500/dark.jpg"},
 			{"title_id":4,"name":"Low","kind":"album","date":"2026-11-28T00:00:00Z","album":"Hey What"}]}`))
 	}))
 	c.now = func() time.Time { return time.Date(2026, 11, 25, 15, 4, 5, 0, time.UTC) }
@@ -680,6 +747,9 @@ func TestUpcoming(t *testing.T) {
 	}
 	if items[0].Label != "S02E05 · The Bridge" || items[0].Title.Kind != core.KindShow || items[0].Title.ID != 9 {
 		t.Errorf("episode %+v", items[0])
+	}
+	if items[1].Title.Artwork != "/api/v1/artwork/tmdb/w500/dark.jpg" || items[1].Title.PosterURL != "https://image.tmdb.org/t/p/w500/dark.jpg" {
+		t.Errorf("TMDB poster %+v", items[1].Title)
 	}
 	if items[1].Label != "S02E06" || items[2].Label != "Hey What" || items[2].Title.Kind != core.KindAlbum {
 		t.Errorf("middle %+v %+v", items[1], items[2])

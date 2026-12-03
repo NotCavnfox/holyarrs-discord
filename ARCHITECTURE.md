@@ -157,8 +157,11 @@ right, top to bottom), so the tile reads without the picture. An empty tile stay
    (at most 5 MB), and `postergrid.Fit` scales it down to its cell at once, so only cell-sized
    pictures are kept. A poster over 5 MB or over 8 megapixels, or one that does not decode at
    full size, is drawn from HolyArrs's own 250 px JPEG (`?size=250`, at most 1 MB) instead. A
-   title with no stored poster, a missing picture, or one that is unusable at both sizes gets a
-   dark cell with its name. Cells past the last title stay empty.
+   poster HolyArrs holds only as a TMDB link is read the same way through HolyArrs's TMDB route
+   (`original` read as w500, the small copy is w185); a 429 there is not retried, so the cell is
+   text this round and the read counts as one that may pass (step 4). A title with no poster to
+   read, a missing picture, or one that is unusable at both sizes gets a dark cell with its name.
+   Cells past the last title stay empty.
 3. `postergrid.Compose` draws the JPEG (quality 85, well under 1 MB) and the message is edited in
    place. The Discord adapter drops the old attachment on every edit, so there is always one.
 4. A read that failed for a reason that may pass (not "no such picture", not "no permission") is
@@ -175,8 +178,10 @@ right, top to bottom), so the tile reads without the picture. An empty tile stay
   current from request events), and can ask who requested a library title (`AskedBy`). That
   drives ready pings, and on an approved or available event it also finds the linked members
   who asked in the web app, so `/status` lists their request from approval on.
-- Stored posters can be read (`Artwork`, under `library.read`). A poster that is still an outside
-  link cannot: its host is not in `access.hosts`.
+- Stored posters can be read (`Artwork`, under `library.read`). A poster that is still a TMDB link
+  is read through HolyArrs's TMDB route (`/api/v1/artwork/tmdb/<size>/<file>`), which fetches it
+  once and keeps it; a 429 there (with `Retry-After`) leaves that cell as text for the round. Any
+  other outside link cannot be read: its host is not in `access.hosts`.
 - Pages are for the owner only. A Home widget (one card of plain text rows, links to HolyArrs
   pages only) is shown to every signed-in user; it is the only on-site way to reach members.
 - Exact wire shapes: `docs/holyarrs-api.md`.

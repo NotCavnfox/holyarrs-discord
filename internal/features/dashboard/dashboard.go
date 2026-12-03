@@ -66,7 +66,7 @@ type tileState struct {
 type gridItem struct {
 	ID      core.TitleID `json:"id"`
 	Title   string       `json:"title"`
-	Artwork string       `json:"artwork"` // core.Title.Artwork; empty: no stored poster
+	Artwork string       `json:"artwork"` // core.Title.Artwork; empty: no poster to read
 }
 
 type tilesDoc struct {

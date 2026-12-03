@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -75,7 +76,7 @@ func (c *Client) RecentlyAdded(ctx context.Context, limit int) ([]core.Title, er
 			break
 		}
 		titles = append(titles, core.Title{ID: core.TitleID(a.TitleID), Name: a.Name, Year: int(a.Year),
-			Kind: mapKind(a.Kind), AddedAt: a.At.Time, PosterURL: publicURL(a.Poster), Artwork: storedArtwork(a.Poster)})
+			Kind: mapKind(a.Kind), AddedAt: a.At.Time, PosterURL: publicURL(a.Poster), Artwork: posterRef(a.Poster)})
 	}
 	return titles, nil
 }
@@ -133,18 +134,24 @@ func (c *Client) Poster(ctx context.Context, id core.TitleID) ([]byte, string, e
 	return c.Artwork(ctx, entry)
 }
 
-// Artwork returns one stored picture by the path HolyArrs lists it under
-// (core.Title.Artwork), at full size: a stored file, so HolyArrs fetches
-// nothing for it. It needs the library.artwork.read permission. Anything
+// Artwork returns one picture by the path core.Title.Artwork names, at full
+// size: a stored file, so HolyArrs fetches nothing for it, or a TMDB poster
+// through HolyArrs's TMDB route, which fetches it once and keeps it. It needs the library.artwork.read permission. Anything
 // that is not such a path gives core.ErrNotFound without a call.
 func (c *Client) Artwork(ctx context.Context, ref string) ([]byte, string, error) {
 	return c.artwork(ctx, ref, nil, maxArtwork)
 }
 
 // Thumbnail returns the same stored picture as a JPEG of at most 250 pixels
-// a side (?size=250), which HolyArrs scales itself. The poster grid uses it:
-// nine full-size posters do not fit the plugin's memory limit.
+// a side (?size=250), which HolyArrs scales itself. The poster grid uses it
+// for a poster too large to use at full size. A TMDB picture has no ?size:
+// its small copy is TMDB's own w185 size.
 func (c *Client) Thumbnail(ctx context.Context, ref string) ([]byte, string, error) {
+	if isTMDBRef(ref) {
+		if _, file, ok := strings.Cut(strings.TrimPrefix(ref, tmdbArtwork), "/"); ok {
+			return c.artwork(ctx, tmdbArtwork+tmdbSmallest+"/"+file, nil, maxThumbnail)
+		}
+	}
 	return c.artwork(ctx, ref, url.Values{"size": {thumbnailSize}}, maxThumbnail)
 }
 
@@ -152,7 +159,11 @@ func (c *Client) artwork(ctx context.Context, ref string, q url.Values, limit in
 	if storedArtwork(ref) == "" {
 		return nil, "", fmt.Errorf("holyarrs: artwork: not a stored picture: %w", core.ErrNotFound)
 	}
-	rep, err := c.do(ctx, call{method: http.MethodGet, path: ref, query: q, limit: limit, timeout: artworkTimeout})
+	// A TMDB picture HolyArrs has not kept yet is fetched on the call, within
+	// a budget; over it HolyArrs answers 429. Waiting would hold a poster
+	// slot for a minute, so the cell shows the title this round instead.
+	rep, err := c.do(ctx, call{method: http.MethodGet, path: ref, query: q, limit: limit, timeout: artworkTimeout,
+		noRetry: isTMDBRef(ref)})
 	if err != nil {
 		return nil, "", err
 	}
@@ -380,7 +391,7 @@ func (c *Client) Upcoming(ctx context.Context, days int) ([]core.CalendarItem, e
 	items := make([]core.CalendarItem, 0, len(out.Dates))
 	for _, d := range out.Dates {
 		it := core.CalendarItem{Date: d.Date.Time, Title: core.Title{ID: core.TitleID(d.TitleID), Name: d.Name,
-			Year: int(d.Year), Kind: core.KindMovie, PosterURL: publicURL(d.Poster), Artwork: storedArtwork(d.Poster)}}
+			Year: int(d.Year), Kind: core.KindMovie, PosterURL: publicURL(d.Poster), Artwork: posterRef(d.Poster)}}
 		switch {
 		case d.Timed.Set && d.Timed.Val:
 			it.Timing = core.TimingExact

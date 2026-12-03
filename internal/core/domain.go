@@ -43,8 +43,9 @@ type Title struct {
 	// use HolyArrs.Poster and upload the bytes.
 	PosterURL string
 	// Artwork names the poster HolyArrs has stored for the title, for
-	// HolyArrs.Artwork. Empty when it has none. It is opaque and not a URL
-	// Discord could fetch.
+	// HolyArrs.Artwork. On Recently added and Coming up it can also name a
+	// TMDB poster HolyArrs fetches and keeps when asked. Empty when there is
+	// neither. It is opaque and not a URL Discord could fetch.
 	Artwork string
 	// SizeBytes is how much the title's files take on disk; 0 for a title
 	// with no files yet. Set by HolyArrs.Title only.

@@ -294,9 +294,11 @@ The plugin keeps small JSON files in its own data folder:
 - A poster HolyArrs lists but no longer holds also gets a cell with the title's name. HolyArrs
   keeps posters in a store with a size cap and drops the least used when it is full, so this
   shows up on large libraries. The log then has a line `posters not drawn` with `not found`.
-- Poster tiles use only posters HolyArrs has stored. A title whose poster is still an outside link
-  (`image.tmdb.org`, `static.tvmaze.com`) gets a cell with its name, because those hosts are not
-  in the plugin's host list. This mostly affects Coming up.
+- Poster tiles use posters HolyArrs has stored, and TMDB posters that HolyArrs fetches and keeps
+  for the bot (the bot itself never calls TMDB). A poster from anywhere else (`static.tvmaze.com`,
+  for example) gets a cell with the title's name, because those hosts are not in the plugin's host
+  list. When HolyArrs has fetched many new pictures in the last minute it asks the bot to wait;
+  that cell shows the name and the poster is tried again on the next refreshes.
 - Leaving soon shows HolyArrs's own list, so it is empty unless clean-up rules are set up there.
   It is only read: the bot never runs or previews the rules, and it cannot keep a title.
 - Recently added follows Home's "Just arrived" row: titles from about the last two weeks.
@@ -352,7 +354,7 @@ version; each moves to a version once HolyArrs makes it possible.
 |---|---|---|---|
 | "Connect" from My account with Discord sign-in, and joining the server in the same step. The other way round is done: `/link` has a button that opens HolyArrs with the code filled in (HolyArrs 1.3.18) | Plugins cannot receive an OAuth callback | [HolyArrs/HolyArrs#828](https://github.com/HolyArrs/HolyArrs/issues/828) | [#6](https://github.com/NotCavnfox/holyarrs-discord/issues/6) |
 | `/status` showing web-app requests that are still waiting for approval or were declined, and download progress | A plugin cannot list a person's requests: `GET /asks` answers a plugin with an empty list and refuses `X-Holyarrs-For-User` on reads | Not filed yet | [#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8) |
-| Posters for upcoming titles HolyArrs has not stored yet | Those posters are outside links. Showing them would need outside image hosts in the plugin's host list, or HolyArrs storing or serving them for plugins | Not filed yet | [#11](https://github.com/NotCavnfox/holyarrs-discord/issues/11) |
+| Posters for upcoming titles whose poster is not on TMDB (TVmaze, for example). TMDB posters are done: HolyArrs fetches and keeps them for the bot | HolyArrs serves only TMDB pictures this way. The rest would need outside image hosts in the plugin's host list, or HolyArrs serving them for plugins | Not filed yet | [#11](https://github.com/NotCavnfox/holyarrs-discord/issues/11) |
 | Back off for exactly as long as HolyArrs asks | Plugin 429 replies for "calling too often" carry no `Retry-After` | Not filed yet | [#7](https://github.com/NotCavnfox/holyarrs-discord/issues/7) |
 | A DM when a request is approved, for requests made in the web app | Request events name no person, and `/asked-by` only takes a library title id, not a request id | Not filed yet | [#9](https://github.com/NotCavnfox/holyarrs-discord/issues/9) |
 | A clickable invite on the Home card | Home card links can only point inside HolyArrs | Not filed yet | [#12](https://github.com/NotCavnfox/holyarrs-discord/issues/12) |
