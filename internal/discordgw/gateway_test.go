@@ -262,3 +262,76 @@ func TestInteractionGuards(t *testing.T) {
 		t.Error("follow-up before Open must fail")
 	}
 }
+
+func TestAppIDFrom(t *testing.T) {
+	st := discordgo.NewState()
+	if got := appIDFrom(st); got != "" {
+		t.Errorf("empty state: %q", got)
+	}
+	st.User = &discordgo.User{ID: "bot"}
+	if got := appIDFrom(st); got != "bot" {
+		t.Errorf("user only: %q", got)
+	}
+	// An application made before 2019: its id differs from the bot user's.
+	st.Application = &discordgo.Application{ID: "app"}
+	if got := appIDFrom(st); got != "app" {
+		t.Errorf("application: %q", got)
+	}
+	if got := appIDFrom(nil); got != "" {
+		t.Errorf("nil state: %q", got)
+	}
+}
+
+func TestHandlerOutlivesStop(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	ctxErr := make(chan error, 1)
+	g, notices, _ := testGateway(t, []core.Command{{Name: "request", Handle: func(ctx context.Context, _ *core.Interaction) error {
+		close(started)
+		<-release
+		ctxErr <- ctx.Err()
+		return nil
+	}}}, nil)
+
+	g.dispatch(decode(t, slashJSON))
+	<-started
+	g.cancel() // what a stop does
+	close(release)
+	if err := wait(t, ctxErr); err != nil {
+		t.Errorf("a running interaction was cut off by the stop: %v", err)
+	}
+	g.wg.Wait()
+	none(t, notices)
+
+	// After the stop no new interaction starts.
+	g.dispatch(decode(t, slashJSON))
+	g.wg.Wait()
+	none(t, notices)
+}
+
+func TestWaitHandlersGivesUp(t *testing.T) {
+	g, _, logs := testGateway(t, nil, nil)
+	g.wg.Add(1)
+	defer g.wg.Done()
+	start := time.Now()
+	g.waitHandlers(20 * time.Millisecond)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("waited %v", d)
+	}
+	if !strings.Contains(logs.String(), "interactions still running at shutdown") {
+		t.Errorf("log: %s", logs.String())
+	}
+}
+
+func TestDispatchOtherGuildIgnored(t *testing.T) {
+	called := make(chan struct{}, 1)
+	g, notices, _ := testGateway(t, []core.Command{{Name: "request", Handle: func(context.Context, *core.Interaction) error {
+		called <- struct{}{}
+		return nil
+	}}}, nil)
+	i := decode(t, slashJSON)
+	i.GuildID = "elsewhere"
+	g.dispatch(i)
+	g.wg.Wait()
+	none(t, called)
+	none(t, notices)
+}

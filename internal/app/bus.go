@@ -11,8 +11,11 @@ import (
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 )
 
-// SubscriberBuffer is the size of each subscriber's channel.
-const SubscriberBuffer = 256
+// SubscriberBuffer is the size of each subscriber's channel. It is above the
+// 1000 events HolyArrs replays after a restart, because features only start
+// reading once Discord is open: a replay that arrives while Discord is slow to
+// connect, or while a feature waits out its restart backoff, has to fit.
+const SubscriberBuffer = 2048
 
 // DefaultPublishWait is how long Publish waits for room in a full subscriber
 // before it drops the event.

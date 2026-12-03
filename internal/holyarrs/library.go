@@ -20,6 +20,9 @@ const (
 	artworkTimeout = 15 * time.Second
 	// maxWatchPeople bounds the per-account reads RecentlyWatched makes.
 	maxWatchPeople = 20
+	// watchFanOut bounds how many of those reads run at once, so they never
+	// take every HolyArrs call slot from /search, /link and the pages poll.
+	watchFanOut = 3
 )
 
 // titleWire is the part of GET /api/v1/titles/{id} the bot shows.
@@ -265,10 +268,22 @@ func (c *Client) RecentlyWatched(ctx context.Context, limit int) ([]core.Watched
 		}
 	}
 	add(first) // what everyone finished; a subset of the per-account lists
+	slots := make(chan struct{}, watchFanOut)
 	for _, k := range keys {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = ctx.Err()
+				}
+				mu.Unlock()
+				return
+			}
 			w, err := c.cleanup(ctx, url.Values{"days": {"0"}, "people": {k}})
 			if err != nil {
 				mu.Lock()

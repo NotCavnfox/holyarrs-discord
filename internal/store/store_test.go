@@ -239,3 +239,33 @@ func TestNewSweepsLeftoverTempFiles(t *testing.T) {
 		t.Fatalf("document after the sweep: %+v %v", d, err)
 	}
 }
+
+func TestSetAside(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetAside("links"); err != nil {
+		t.Fatalf("missing file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "links.json"), []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var v map[string]any
+	if err := s.Load("links", &v); err == nil {
+		t.Fatal("broken JSON loaded")
+	}
+	if err := s.SetAside("links"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Load("links", &v); err != nil || v != nil {
+		t.Errorf("after set aside: %v %v", v, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "links.json.bad")); err != nil || string(b) != "{broken" {
+		t.Errorf("bad copy: %q %v", b, err)
+	}
+	if err := s.SetAside("../x"); err == nil {
+		t.Error("invalid name accepted")
+	}
+}
