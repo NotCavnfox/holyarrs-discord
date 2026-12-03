@@ -6,6 +6,8 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-03
+
 ### Added
 
 - `/random`: a random movie or show from the library, shown to the channel with its poster.
@@ -134,5 +136,6 @@ First release. Needs HolyArrs 1.3.2 or newer.
 - Security: two hosts only (`discord.com` and `gateway.discord.gg`), no red-warning permission,
   and logs that hold counts only: no ids, names, titles or invite link.
 
+[1.1.0]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.1.0
 [1.0.1]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.1
 [1.0.0]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.0
