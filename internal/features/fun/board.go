@@ -20,8 +20,9 @@ const (
 	// minWeek keeps the first week from being a few hours long when the
 	// plugin is installed just before the recap time.
 	minWeek = 24 * time.Hour
-	// postGrace is how long a recap that cannot be posted is tried again
-	// before the week moves on without it.
+	// postGrace is how long after the recap time a recap is still posted.
+	// A failed post is tried again until then; past it, the week moves on
+	// without one, also when the plugin was off at the recap time.
 	postGrace = 24 * time.Hour
 
 	boardRows   = 10 // named rows on /leaderboard
@@ -202,16 +203,21 @@ func (f *Feature) sample(ctx context.Context) error {
 			changed = true
 		}
 	}
-	if due := nextRecap(f.doc.WeekStart, f.d.Cfg.RecapDay, f.d.Cfg.RecapHour); !now.Before(due) {
-		err := f.postRecap(ctx, ranked(since(rows, f.doc.Base)), now)
-		if err != nil && now.Sub(due) < postGrace {
+	switch due := nextRecap(f.doc.WeekStart, f.d.Cfg.RecapDay, f.d.Cfg.RecapHour); {
+	case now.Before(due):
+	case now.Sub(due) >= postGrace:
+		// Discord refused the post all along, or the plugin was off past the
+		// recap time. A recap now would come at an odd hour and could cover
+		// several weeks, so the week starts over without one.
+		f.d.Log.Warn("fun: weekly recap skipped, overdue", "late", now.Sub(due).Round(time.Hour))
+		f.startWeek(rows, now)
+		changed = true
+	default:
+		if err := f.postRecap(ctx, ranked(since(rows, f.doc.Base)), now); err != nil {
 			if changed {
 				_ = f.d.Store.Save(storeDoc, f.doc)
 			}
 			return fmt.Errorf("fun: weekly recap: %w", err) // tried again on the next sample
-		}
-		if err != nil {
-			f.d.Log.Warn("fun: weekly recap given up", "err", err)
 		}
 		f.startWeek(rows, now)
 		changed = true

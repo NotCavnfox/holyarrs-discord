@@ -300,6 +300,8 @@ The plugin keeps small JSON files in its own data folder:
 - The week on `/leaderboard` and in the recap is counted by the bot, from play totals it reads
   every 30 minutes. A person HolyArrs first lists mid-week counts from that moment. The first
   week starts when the plugin is first run, and the recap time is in UTC.
+- A recap that cannot go out within a day of its time, because the plugin was off or Discord
+  refused it, is skipped. The next week starts then.
 - The weekly recap lists titles from HolyArrs's "Just arrived" row, which holds at most 20.
 - One Discord server per install.
 

@@ -15,7 +15,8 @@ All notable changes to this plugin are listed here. The format follows
   with your own place. Names appear only for members who opted in with
   `/privacy show_watching:on`. ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
 - Weekly recap: a post in the announcements channel with the week's new titles and top watchers.
-  Two new settings choose the day (Sunday, or Off) and the hour in UTC (18).
+  Two new settings choose the day (Sunday, or Off) and the hour in UTC (18). A recap that cannot
+  go out within a day of its time, for example because the plugin was off, is skipped.
   ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
 - `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
   A web-app request that is still waiting for approval, or was declined, cannot be seen by a
