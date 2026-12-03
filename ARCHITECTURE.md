@@ -41,7 +41,7 @@ Rules:
 | `internal/config` | Reads `HOLYARRS_PLUGIN_*` into `core.Config`, validates, never logs secrets |
 | `internal/store` | `core.Store`: `<data>/<name>.json`, write to temp file then rename |
 | `internal/links` | `core.Links` over the store (`links.json`), mutex-guarded, indexed both ways |
-| `internal/holyarrs` | `core.HolyArrs`: Bearer client, 429 backoff, 6-call concurrency cap, stdin events, pages hook, Home widget |
+| `internal/holyarrs` | `core.HolyArrs`: Bearer client, 429 backoff (and, where HolyArrs sends `Retry-After`, a hold on that call path for as long as it asked), 6-call concurrency cap, stdin events, pages hook, Home widget |
 | `internal/discordgw` | `core.Discord`: gateway session, command registration, interaction mapping |
 | `internal/selfcheck` | Read-only startup pass over the `HolyArrs` reads and the Discord probe; one log line per check, counts only |
 | `internal/app` | Event bus (fan-out, drop when slow), interaction router, feature runner, shutdown |
@@ -189,7 +189,10 @@ right, top to bottom), so the tile reads without the picture. An empty tile stay
 ## Limits designed for
 
 - HolyArrs: about 600 calls a minute, 8 at once. The client queues behind a semaphore and backs
-  off on 429. Dashboard reads are cached per refresh so tiles share one fetch.
+  off on 429. A 429 with `Retry-After` (the weekly request limit, the TMDB picture budget) is not
+  retried: the error carries the wait (`core.RetryAfter`) and later calls on that path are
+  answered at once until then (TMDB reads: at most 10 minutes; one person's requests of one kind:
+  at most an hour, since the owner can change the limit). Dashboard reads are cached per refresh so tiles share one fetch.
 - Discord: edits to tiles only when the rendered content hash changes.
 - 512 MiB, 1 CPU: no in-memory library copy. Posters are read only when a grid tile changed, 3 at
   a time, at full size (at most 5 MB each, 20 s limit), and decoded and scaled to a cell one at

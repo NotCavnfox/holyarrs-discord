@@ -9,11 +9,17 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 )
 
-const askedByBatch = 200 // HolyArrs takes at most 200 title ids a call
+const (
+	askedByBatch = 200 // HolyArrs takes at most 200 title ids a call
+	// askHoldMax is the longest the bot answers a person's requests of one
+	// kind itself after HolyArrs said they are over their weekly limit.
+	askHoldMax = time.Hour
+)
 
 // Users lists the people on the server: id and name only.
 func (c *Client) Users(ctx context.Context) ([]core.User, error) {
@@ -306,7 +312,12 @@ func (c *Client) CreateRequest(ctx context.Context, as core.UserID, what core.Se
 	if !ok {
 		return core.Request{}, fmt.Errorf("holyarrs: POST %s: %q is not a search result reference", path, what.Ref)
 	}
-	cl := call{method: http.MethodPost, path: path, forUser: as, body: map[string]string{"id": id, "kind": kind}}
+	// Over the weekly limit HolyArrs says when the person can ask again. The
+	// same person asking for the same kind is answered here until then, but
+	// for an hour at most: the owner can raise the limit, and a request that
+	// is withdrawn may free a place, so HolyArrs is asked again after that.
+	cl := call{method: http.MethodPost, path: path, forUser: as, body: map[string]string{"id": id, "kind": kind},
+		hold: "asks:" + string(as) + ":" + kind, holdMax: askHoldMax}
 	rep, err := c.do(ctx, cl)
 	if err != nil {
 		var ae *apiError

@@ -642,6 +642,32 @@ func TestButtonRules(t *testing.T) {
 	}
 }
 
+// limitErr is the weekly limit as the HolyArrs client reports it: ErrLimit
+// with the wait HolyArrs gave.
+type limitErr struct{ wait time.Duration }
+
+func (e limitErr) Error() string {
+	return "holyarrs: POST /api/v1/asks: status 429 (request limit reached)"
+}
+func (e limitErr) Unwrap() error             { return core.ErrLimit }
+func (e limitErr) RetryAfter() time.Duration { return e.wait }
+
+// Over the weekly limit the member is told when they can ask again, when
+// HolyArrs said.
+func TestLimitSaysWhenToAskAgain(t *testing.T) {
+	r := onRig()
+	r.ha.results = []core.SearchResult{{Ref: "ref", Name: "Thing"}, {Ref: "ref2", Name: "Other"}}
+	f := New(r.deps)
+	call(t, f, "search", "d1", map[string]string{"query": "thing"})
+	id := r.dc.lastReply().Msg.Rows[0][0].CustomID
+	r.ha.createErr = limitErr{wait: 50 * time.Hour}
+	press(t, f, "d1", id)
+	want := fmt.Sprintf("You've reached your request limit. You can ask again <t:%d:R>.", r.clock.Now().Add(50*time.Hour).Unix())
+	if got := r.dc.lastReply().Msg.Content; got != want {
+		t.Fatalf("reply %q, want %q", got, want)
+	}
+}
+
 func TestRefusedPressLeavesButtonForOwner(t *testing.T) {
 	r := onRig()
 	_ = r.links.Put(core.Link{DiscordID: "d2", UserID: "u2"})

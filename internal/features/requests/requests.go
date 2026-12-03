@@ -510,12 +510,16 @@ func (f *Feature) Commands() []core.Command {
 
 func text(s string) core.Message { return core.Message{Content: s} }
 
-// errText turns an error from HolyArrs into something to show a member.
-func errText(err error) string {
+// errText turns an error from HolyArrs into something to show a member. Over
+// the weekly limit it says when they can ask again, when HolyArrs said.
+func (f *Feature) errText(err error) string {
 	switch {
 	case errors.Is(err, core.ErrAlreadyAvailable):
 		return textInLibrary
 	case errors.Is(err, core.ErrLimit):
+		if wait := core.RetryAfter(err); wait > 0 {
+			return fmt.Sprintf("%s You can ask again <t:%d:R>.", textLimit, f.d.Now().Add(wait).Unix())
+		}
 		return textLimit
 	case errors.Is(err, core.ErrNotLinked):
 		return textNotLinked
@@ -675,7 +679,7 @@ func (f *Feature) handleSearch(ctx context.Context, in *core.Interaction, opt st
 	results, err := f.d.HA.Search(ctx, query)
 	if err != nil {
 		f.d.Log.Warn("requests: search", "err", err)
-		return f.d.DC.FollowUp(ctx, in, text(errText(err)), true)
+		return f.d.DC.FollowUp(ctx, in, text(f.errText(err)), true)
 	}
 	if len(results) == 0 {
 		return f.d.DC.FollowUp(ctx, in, text("Nothing found for "+truncate(escapeMD(query), 200)+"."), true)
@@ -855,7 +859,7 @@ func (f *Feature) HandleComponent(ctx context.Context, in *core.Interaction) err
 			f.d.Log.Warn("requests: create request", "err", err)
 		}
 		f.restore(key, entry)
-		return f.d.DC.FollowUp(ctx, in, text(errText(err)), true)
+		return f.d.DC.FollowUp(ctx, in, text(f.errText(err)), true)
 	}
 	rec := myRequest{
 		User: link.UserID,

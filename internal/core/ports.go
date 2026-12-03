@@ -20,6 +20,18 @@ var (
 	ErrTooLarge         = errors.New("larger than the size cap")          // an answer over the bytes the caller allows
 )
 
+// RetryAfter is how long HolyArrs asked to wait before the call that failed
+// with err is worth trying again (a 429 with Retry-After: the weekly request
+// limit, or too many new pictures at once). It is 0 when HolyArrs did not
+// say, which is the case for its general "calling too often" answer.
+func RetryAfter(err error) time.Duration {
+	var r interface{ RetryAfter() time.Duration }
+	if errors.As(err, &r) {
+		return max(r.RetryAfter(), 0)
+	}
+	return 0
+}
+
 // HolyArrs is the port to the HolyArrs server. Implemented by
 // internal/holyarrs; faked in tests.
 type HolyArrs interface {

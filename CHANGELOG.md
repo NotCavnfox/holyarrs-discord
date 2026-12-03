@@ -48,6 +48,9 @@ All notable changes to this plugin are listed here. The format follows
   update. A poster over 5 MB or 8 megapixels still uses the small copy.
   ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
 - The `drew tile` log line says `small` for posters drawn from the small copy.
+- Over the weekly request limit, the reply says when the member can ask again, as HolyArrs tells
+  it. The bot then answers that member's requests of the same kind itself for up to an hour
+  instead of asking HolyArrs each time. ([#7](https://github.com/NotCavnfox/holyarrs-discord/issues/7))
 - Coming up: episodes of one show out on the same day share one cell and one line
   (`S02E01–E08`), so a season released at once no longer fills the whole grid.
 - Coming up: an episode with no air time now shows as a date and stays until its day is over,

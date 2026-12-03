@@ -55,6 +55,9 @@ type Client struct {
 	budgetMu sync.Mutex
 	stamps   []time.Time // start times of the calls in the last minute
 
+	holdMu sync.Mutex
+	holds  map[string]hold // by call.hold: call paths HolyArrs asked to wait on
+
 	stdin    io.Reader
 	onClosed func()
 	evOnce   sync.Once
@@ -123,6 +126,19 @@ type call struct {
 	timeout time.Duration // 0: the default call timeout
 	limit   int64         // 0: maxBody
 	noRetry bool          // a 429 comes straight back instead of being retried
+	// hold names the call path a 429 with Retry-After holds: until then
+	// calls with the same hold come back at once without asking HolyArrs,
+	// for at most holdMax. Empty: no hold.
+	hold    string
+	holdMax time.Duration
+}
+
+// hold is a call path HolyArrs asked to wait on.
+type hold struct {
+	until time.Time // calls are not sent before this
+	retry time.Time // when HolyArrs said to try again (may be later than until)
+	kind  error     // the core error the 429 was
+	msg   string
 }
 
 // shown is the path for errors and logs: they are counts only, no user ids.
@@ -148,7 +164,11 @@ type apiError struct {
 	msg    string
 	body   []byte
 	kind   error
+	wait   time.Duration // how long HolyArrs asked to wait; 0 when it did not say
 }
+
+// RetryAfter is the wait HolyArrs asked for with a 429 (core.RetryAfter).
+func (e *apiError) RetryAfter() time.Duration { return e.wait }
 
 func (e *apiError) Error() string {
 	s := fmt.Sprintf("holyarrs: %s %s: status %d", e.method, e.path, e.status)
@@ -190,6 +210,9 @@ func (c *Client) do(ctx context.Context, cl call) (*reply, error) {
 			return nil, c.fail(cl, err)
 		}
 	}
+	if ae := c.held(cl); ae != nil {
+		return nil, ae
+	}
 	for attempt := 0; ; attempt++ {
 		rep, err := c.once(ctx, cl, payload)
 		if err != nil {
@@ -200,11 +223,21 @@ func (c *Client) do(ctx context.Context, cl call) (*reply, error) {
 		}
 		ae := &apiError{method: cl.method, path: cl.shown(), status: rep.status, msg: errorText(rep.body), body: rep.body, kind: core.ErrRateLimited}
 		if hasField(rep.body, "per_week") {
-			// The person's own weekly request limit: waiting does not help.
+			// The person's own weekly request limit: retrying now does not
+			// help. HolyArrs says when it will (Retry-After, or retry_at).
 			ae.kind = core.ErrLimit
+			ae.wait = longWait(rep.header)
+			if ae.wait <= 0 {
+				ae.wait = c.untilField(rep.body, "retry_at")
+			}
+			c.setHold(cl, ae)
 			return nil, ae
 		}
 		if cl.noRetry || attempt >= len(c.backoff) {
+			if cl.noRetry {
+				ae.wait = longWait(rep.header)
+				c.setHold(cl, ae)
+			}
 			return nil, ae
 		}
 		wait := retryAfter(rep.header)
@@ -344,6 +377,76 @@ func retryAfter(h http.Header) time.Duration {
 		return 0
 	}
 	return min(time.Duration(n)*time.Second, 2*time.Minute)
+}
+
+// maxWait caps a wait HolyArrs asks for: the weekly request limit is the
+// longest, a week at most.
+const maxWait = 8 * 24 * time.Hour
+
+// longWait reads a Retry-After header in seconds, up to maxWait, for a call
+// path that is held instead of retried. 0 when there is none.
+func longWait(h http.Header) time.Duration {
+	n, err := strconv.ParseInt(strings.TrimSpace(h.Get("Retry-After")), 10, 64)
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return time.Duration(min(n, int64(maxWait/time.Second))) * time.Second
+}
+
+// untilField is the wait until the RFC 3339 time in body's field name, up to
+// maxWait; 0 when it is missing or past.
+func (c *Client) untilField(b []byte, name string) time.Duration {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(b, &m) != nil {
+		return 0
+	}
+	var t flexTime
+	if raw, ok := m[name]; !ok || json.Unmarshal(raw, &t) != nil || t.IsZero() {
+		return 0
+	}
+	return min(max(t.Sub(c.now()), 0), maxWait)
+}
+
+// setHold notes, for a call with a hold name, that HolyArrs asked to wait
+// ae.wait: calls with that name are answered here until then, or for
+// holdMax when that is shorter.
+func (c *Client) setHold(cl call, ae *apiError) {
+	if cl.hold == "" || ae.wait <= 0 {
+		return
+	}
+	now := c.now()
+	h := hold{until: now.Add(ae.wait), retry: now.Add(ae.wait), kind: ae.kind, msg: ae.msg}
+	if cl.holdMax > 0 && ae.wait > cl.holdMax {
+		h.until = now.Add(cl.holdMax)
+	}
+	c.holdMu.Lock()
+	defer c.holdMu.Unlock()
+	if c.holds == nil {
+		c.holds = map[string]hold{}
+	}
+	for k, old := range c.holds { // drop the ones that are over
+		if !now.Before(old.until) {
+			delete(c.holds, k)
+		}
+	}
+	c.holds[cl.hold] = h
+}
+
+// held is the answer for a call whose path HolyArrs asked to wait on, or nil
+// when it may be sent. It carries the wait that is left.
+func (c *Client) held(cl call) *apiError {
+	if cl.hold == "" {
+		return nil
+	}
+	now := c.now()
+	c.holdMu.Lock()
+	h, ok := c.holds[cl.hold]
+	c.holdMu.Unlock()
+	if !ok || !now.Before(h.until) {
+		return nil
+	}
+	return &apiError{method: cl.method, path: cl.shown(), status: http.StatusTooManyRequests, kind: h.kind,
+		msg: "waiting as HolyArrs asked: " + h.msg, wait: h.retry.Sub(now)}
 }
 
 // errorText is the {"error": "..."} text of a body, or the start of the body.

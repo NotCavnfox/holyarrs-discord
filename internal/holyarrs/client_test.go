@@ -957,15 +957,21 @@ func TestCreateRequest(t *testing.T) {
 	if err != nil || req.ID != "32" || req.Status != core.RequestAvailable || req.Title.ID != 5 || fmt.Sprint(req.AskedBy) != "[2 7]" {
 		t.Errorf("joined %+v %v", req, err)
 	}
-	for m, want := range map[string]error{"inlib": core.ErrAlreadyAvailable, "limit": core.ErrLimit, "unlinked": core.ErrNotLinked, "kid": core.ErrForbidden} {
-		mode = m
-		if _, err := c.CreateRequest(ctx, "7", show); !errors.Is(err, want) {
-			t.Errorf("%s: got %v, want %v", m, err, want)
+	// The weekly limit goes last: after it the bot holds this person's
+	// requests of this kind for a while (TestAskLimitRetryAfter).
+	for _, tc := range []struct {
+		mode string
+		want error
+	}{{"inlib", core.ErrAlreadyAvailable}, {"unlinked", core.ErrNotLinked}, {"kid", core.ErrForbidden}, {"limit", core.ErrLimit}} {
+		mode = tc.mode
+		if _, err := c.CreateRequest(ctx, "7", show); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.mode, err, tc.want)
 		}
 	}
 	if len(sl.all()) != 0 {
 		t.Errorf("the weekly limit must not be retried, waits %v", sl.all())
 	}
+	c.now = func() time.Time { return time.Now().Add(2 * time.Hour) } // past the hold
 	mode = "conflict"
 	if _, err := c.CreateRequest(ctx, "7", show); err == nil || errors.Is(err, core.ErrAlreadyAvailable) || !strings.Contains(err.Error(), "asked again") {
 		t.Errorf("other conflict: %v", err)
@@ -977,6 +983,102 @@ func TestCreateRequest(t *testing.T) {
 		if _, err := c.CreateRequest(ctx, "7", core.SearchResult{Ref: ref}); err == nil {
 			t.Errorf("ref %q accepted", ref)
 		}
+	}
+}
+
+// Over the weekly limit HolyArrs says when the person can ask again
+// (Retry-After, and retry_at in the body). The error carries that wait, and
+// the bot does not ask again for that person and kind for up to an hour:
+// the answer would be the same, unless the owner changes the limit.
+func TestAskLimitRetryAfter(t *testing.T) {
+	var calls atomic.Int32
+	header := "259200" // three days
+	c, sl := newTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if header != "" {
+			w.Header().Set("Retry-After", header)
+		}
+		writeJSON(w, 429, map[string]any{"error": "weekly limit reached", "retry_at": "2026-12-04T12:00:00Z", "per_week": 3, "kind": "movie"})
+	}))
+	t0 := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	now := t0
+	c.now = func() time.Time { return now }
+	ctx := context.Background()
+	movie := core.SearchResult{Ref: "movie:tmdb:949", Name: "Heat", Kind: core.KindMovie}
+	show := core.SearchResult{Ref: "show:tmdb:70523", Name: "Dark", Kind: core.KindShow}
+
+	_, err := c.CreateRequest(ctx, "7", movie)
+	if !errors.Is(err, core.ErrLimit) || core.RetryAfter(err) != 72*time.Hour || calls.Load() != 1 || len(sl.all()) != 0 {
+		t.Fatalf("err %v wait %v calls %d sleeps %v", err, core.RetryAfter(err), calls.Load(), sl.all())
+	}
+	// Ten minutes on: answered here, with the wait that is left.
+	now = t0.Add(10 * time.Minute)
+	_, err = c.CreateRequest(ctx, "7", movie)
+	if !errors.Is(err, core.ErrLimit) || core.RetryAfter(err) != 72*time.Hour-10*time.Minute || calls.Load() != 1 {
+		t.Fatalf("held: err %v wait %v calls %d", err, core.RetryAfter(err), calls.Load())
+	}
+	// Another kind, or another person, is asked.
+	if _, err := c.CreateRequest(ctx, "7", show); !errors.Is(err, core.ErrLimit) || calls.Load() != 2 {
+		t.Fatalf("other kind: %v, calls %d", err, calls.Load())
+	}
+	if _, err := c.CreateRequest(ctx, "8", movie); !errors.Is(err, core.ErrLimit) || calls.Load() != 3 {
+		t.Fatalf("other person: %v, calls %d", err, calls.Load())
+	}
+	// After an hour HolyArrs is asked again, in case the limit changed.
+	now = t0.Add(time.Hour + time.Second)
+	header = "" // no header: the wait comes from retry_at
+	_, err = c.CreateRequest(ctx, "7", movie)
+	if !errors.Is(err, core.ErrLimit) || calls.Load() != 4 || core.RetryAfter(err) != 23*time.Hour-time.Second {
+		t.Fatalf("after the hold: err %v wait %v calls %d", err, core.RetryAfter(err), calls.Load())
+	}
+}
+
+// A 429 from the TMDB picture route holds every TMDB read for as long as
+// HolyArrs asked (Retry-After: 60). Stored pictures are not held, and the
+// plugin limit's 429, which carries no Retry-After, is retried as before.
+func TestArtworkRetryAfter(t *testing.T) {
+	var tmdb, stored atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/artwork/tmdb/{size}/{file}", func(w http.ResponseWriter, r *http.Request) {
+		tmdb.Add(1)
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "too many new pictures, try again in a minute", http.StatusTooManyRequests)
+	})
+	mux.HandleFunc("GET /api/v1/artwork/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if stored.Add(1) == 1 {
+			fail(w, 429, "this plugin is calling too often; try again in a minute")
+			return
+		}
+		_, _ = w.Write([]byte("JPEG"))
+	})
+	c, sl := newTest(t, mux)
+	t0 := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	now := t0
+	c.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	_, _, err := c.Artwork(ctx, "/api/v1/artwork/tmdb/w500/a.jpg")
+	if !errors.Is(err, core.ErrRateLimited) || core.RetryAfter(err) != time.Minute || tmdb.Load() != 1 {
+		t.Fatalf("err %v wait %v calls %d", err, core.RetryAfter(err), tmdb.Load())
+	}
+	now = t0.Add(20 * time.Second)
+	_, _, err = c.Thumbnail(ctx, "/api/v1/artwork/tmdb/w342/b.jpg")
+	if !errors.Is(err, core.ErrRateLimited) || core.RetryAfter(err) != 40*time.Second || tmdb.Load() != 1 {
+		t.Fatalf("held: err %v wait %v calls %d", err, core.RetryAfter(err), tmdb.Load())
+	}
+	if data, _, err := c.Artwork(ctx, "/api/v1/artwork/p1.jpg"); err != nil || string(data) != "JPEG" || stored.Load() != 2 {
+		t.Fatalf("stored picture: %q %v calls %d", data, err, stored.Load())
+	}
+	if got := sl.all(); len(got) != 1 || got[0] != 5*time.Second {
+		t.Errorf("the plugin limit is retried with the usual backoff, waits %v", got)
+	}
+	now = t0.Add(time.Minute)
+	if _, _, err := c.Artwork(ctx, "/api/v1/artwork/tmdb/w500/a.jpg"); !errors.Is(err, core.ErrRateLimited) || tmdb.Load() != 2 {
+		t.Fatalf("after the wait: %v calls %d", err, tmdb.Load())
+	}
+	// A call that is retried and finally gives up carries no wait.
+	if core.RetryAfter(errors.New("x")) != 0 {
+		t.Error("RetryAfter of a plain error")
 	}
 }
 

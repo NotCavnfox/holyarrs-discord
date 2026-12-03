@@ -162,8 +162,13 @@ func (c *Client) artwork(ctx context.Context, ref string, q url.Values, limit in
 	// A TMDB picture HolyArrs has not kept yet is fetched on the call, within
 	// a budget; over it HolyArrs answers 429. Waiting would hold a poster
 	// slot for a minute, so the cell shows the title this round instead.
-	rep, err := c.do(ctx, call{method: http.MethodGet, path: ref, query: q, limit: limit, timeout: artworkTimeout,
-		noRetry: isTMDBRef(ref)})
+	cl := call{method: http.MethodGet, path: ref, query: q, limit: limit, timeout: artworkTimeout}
+	if isTMDBRef(ref) {
+		// After such a 429 every TMDB read waits as long as HolyArrs said
+		// (Retry-After: 60): its budget is for the plugin as a whole.
+		cl.noRetry, cl.hold, cl.holdMax = true, "artwork-tmdb", 10*time.Minute
+	}
+	rep, err := c.do(ctx, cl)
 	if err != nil {
 		return nil, "", err
 	}

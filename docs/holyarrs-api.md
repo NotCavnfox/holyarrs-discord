@@ -18,7 +18,10 @@ Proxy: HTTP CONNECT, ports 443/80, long-lived tunnels allowed, each direction cl
 
 ## Limits
 600 calls per fixed minute and **8 open calls** per plugin, long-polls included. 429 body
-`{"error":"…calling too often…"}` or `"…too many calls open…"`, **no Retry-After**.
+`{"error":"…calling too often…"}` or `"…too many calls open…"`, **no Retry-After** (still so in 1.3.18,
+[internal/accounts/plugin_tokens.go `gatePlugin`]); the client retries those with its own backoff. Two
+429s do carry one: the weekly request limit below and the TMDB picture budget; the client does not
+retry those, puts the wait on the error (`core.RetryAfter`) and holds that call path.
 
 ## Events: JSON lines on stdin
 Declare names in manifest `access.events`. Envelope [internal/plugins/events.go:29-35]:
@@ -120,7 +123,7 @@ plugin scope answers `403 "plugins can't use this route"`; a missing scope answe
 | discover.home.read | `GET /api/v1/home` | `{…,arrived:[…],soon:[{key,kind,title_id,name,year?,line?,poster?,at?}]}` (confirm `arrived` item shape in source) |
 | requests.read | `GET /api/v1/asked-by?title_id=1&title_id=2` | `{"titles":{"<id>":{"askers":[{id,name,asked_at}]}}}`, max 200 ids |
 | requests.read | `GET /api/v1/asks`, `GET /api/v1/asks/{id}` | Open to plugins, but useless: the list holds only the caller's own asks unless the caller may approve, and a plugin token is no person, so it is `{"asks":[],…}`; one ask by id is `404` for the same reason. With `X-Holyarrs-For-User` both answer `403` (a GET is not a for-person route) [internal/requests/routes_asks.go `listAsks`, internal/accounts/plugin_tokens.go `pluginForPerson`]. So a plugin cannot list a person's requests |
-| requests.change + For-User | `POST /api/v1/asks` | `{"id":"tmdb:N","kind":"movie|show"}` -> 201/200 `{"ask":{id,kind,name,year?,poster?,state,title_id?},"joined","already"}`; 409 `{error,title_id,ready}` already in library; 429 + `Retry-After` `{error,retry_at,per_week,kind}` over the weekly limit [internal/requests/routes_asks.go:66-75,220-326] |
+| requests.change + For-User | `POST /api/v1/asks` | `{"id":"tmdb:N","kind":"movie|show"}` -> 201/200 `{"ask":{id,kind,name,year?,poster?,state,title_id?},"joined","already"}`; 409 `{error,title_id,ready}` already in library; 429 + `Retry-After` (seconds until `retry_at`, at least 1) `{error,retry_at,per_week,kind}` over the weekly limit [internal/requests/routes_asks.go `askError`]. The bot tells the member when they can ask again and answers the same person and kind itself for up to an hour |
 | library.delete | `POST /api/v1/titles/{id}/delete` | `{"delete_files":bool,"apply":bool,…}`; `apply:false` is a dry run |
 
 There is no now-playing or sessions route.
