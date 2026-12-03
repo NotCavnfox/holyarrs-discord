@@ -131,6 +131,14 @@ const (
 	EventRequestAvailable EventType = "request.available"
 	EventRequestDeclined  EventType = "request.declined"
 	EventOther            EventType = "other"
+	// Staff events: things the people who run the server need to act on.
+	// They carry HolyArrs's own words in Subject and Text.
+	EventDownloadFailed    EventType = "download.failed"
+	EventDownloadRejected  EventType = "download.rejected" // finished, but refused at import
+	EventNeedsDecision     EventType = "library.needs_decision"
+	EventHealth            EventType = "system.health" // Kind says broken or recovered
+	EventFolderUnreachable EventType = "system.folder_unreachable"
+	EventDiskLow           EventType = "system.disk_low"
 	// EventLinkChanged: a link was added or its choices changed.
 	// EventLinkRemoved: a member's link is gone. Both carry Member only.
 	EventLinkChanged EventType = "link.changed"
@@ -146,6 +154,12 @@ type Event struct {
 	RequestID string
 	At        time.Time
 	Member    string // Discord id; set on link events only
+	// Kind is HolyArrs's own name for what happened ("health_recovered").
+	// Subject and Text are its words for it, with links, full paths and
+	// people already taken out. They are data: escape them before showing.
+	Kind    string
+	Subject string
+	Text    string
 }
 
 // RemoteLink is one link as HolyArrs holds it for this plugin. External is the
@@ -176,6 +190,8 @@ type Config struct {
 	InviteURL        string
 	DashboardChannel string
 	AnnounceChannel  string
+	// StaffChannel is where staff alerts go. Empty turns them off.
+	StaffChannel     string
 	AdminRoleID      string
 	LinkedRoleID     string
 	RefreshEvery     time.Duration

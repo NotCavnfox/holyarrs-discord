@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 )
@@ -62,6 +63,8 @@ func TestEvents(t *testing.T) {
 		`{"event":"missed","payload":{"after":4000}}`,
 		`{"event":"download.done","payload":{"artist":{"id":4,"name":"Low"},"data":{"path":"x"}}}`,
 		`{"event":"library.import","payload":{"moment":"library.import","event_kind":"import_done","show":{"id":9,"name":"Dark"},"episodes":[{"season":1,"number":2}]}}`,
+		`{"event":"system.health","at":"2026-11-25T09:05:00Z","payload":{"moment":"system.health","event_kind":"health_recovered","subject":"Health","text":"Downloader is back"}}`,
+		`{"event":"download.failed","payload":{"event_kind":"download_failed","subject":"Download failed","text":"` + strings.Repeat("é", maxEventText) + `","movie":{"id":12}}}`,
 	}
 	go func() {
 		for _, l := range lines {
@@ -99,6 +102,13 @@ func TestEvents(t *testing.T) {
 	}
 	if ev = recv(t, ch); ev.Type != core.EventTitleImported || ev.WireType != "library.import" || ev.TitleID != 9 {
 		t.Errorf("library.import %+v", ev)
+	}
+	if ev = recv(t, ch); ev.Type != core.EventHealth || ev.Kind != "health_recovered" || ev.Subject != "Health" || ev.Text != "Downloader is back" {
+		t.Errorf("system.health %+v", ev)
+	}
+	// A long text is cut on a whole character.
+	if ev = recv(t, ch); ev.Type != core.EventDownloadFailed || ev.TitleID != 12 || len(ev.Text) != maxEventText || !utf8.ValidString(ev.Text) {
+		t.Errorf("download.failed: type %s title %d text %d bytes valid %v", ev.Type, ev.TitleID, len(ev.Text), utf8.ValidString(ev.Text))
 	}
 
 	// A second call takes over: the first channel closes, the new one is fed.

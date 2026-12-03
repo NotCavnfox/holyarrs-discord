@@ -20,6 +20,11 @@ All notable changes to this plugin are listed here. The format follows
 - `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
   A web-app request that is still waiting for approval, or was declined, cannot be seen by a
   plugin. ([#8](https://github.com/NotCavnfox/holyarrs-discord/issues/8))
+- Staff alerts: with a staff channel set, the bot posts failed downloads, refused imports, health
+  warnings and recoveries, a folder that cannot be reached, low disk space and titles that need a
+  decision. A burst becomes one summary, and the same alert is not repeated within 6 hours. This
+  adds six events, so after the update HolyArrs holds the plugin until the owner approves it on
+  the Plugins page. ([#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32))
 
 ### Changed
 

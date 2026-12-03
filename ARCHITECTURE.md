@@ -51,8 +51,8 @@ Rules:
 | `internal/features/announce` | New-title posts, held until the title has a file (`library.add` or the first `library.import`); ready DMs, on `request.available` only, to whoever asked for the title and has alerts on |
 | `internal/features/requests` | `/status`, `/request`, `/search`, `/privacy`; approved/declined DMs for bot-made requests to members with alerts on; forgets a member's requests when their link goes |
 | `internal/features/fun` | `/random`: keeps the ids and kinds of the library's movies and shows for 10 minutes, and looks up at most 5 picks to find one with files. `/leaderboard` and the weekly recap: reads the watch totals every 30 minutes, keeps each person's plays at the start of the week, posts the recap when the week ends |
+| `internal/features/staff` | Staff alerts: collects the download, health and needs-a-decision events for 30 s, posts up to 5 one by one or more as one summary in the staff channel, and skips an alert it posted in the last 6 hours (kept in memory only) |
 | `internal/features/fun` (1.2) | movie night, trivia, automatic roles |
-| `internal/features/staff` (1.2) | staff alerts channel: download failures, health warnings, titles that need a decision |
 | `internal/features/vote` (1.3) | `/purge-vote`, ballots, admin confirm, audit log |
 
 ## Runtime
@@ -195,7 +195,9 @@ right, top to bottom), so the tile reads without the picture. An empty tile stay
 - The bot token lives only in the secret setting; it is never written to disk or logs.
 - Logs are counts only: no Discord ids, HolyArrs user ids, guild, channel or role ids, and no
   invite link. The start-up line shows set/unset for each of them.
-- Text from HolyArrs and Discord is data. Titles are escaped before they go into messages.
+- Text from HolyArrs and Discord is data. Titles are escaped before they go into messages, and so
+  is the subject and text of a staff event (HolyArrs has already taken links, full paths and
+  people out of it). Staff alerts go to the staff channel only, never to members or the log.
 
 ## Testing
 

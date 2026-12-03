@@ -44,6 +44,7 @@ func Load(getenv func(string) string) (core.Config, error) {
 		InviteURL:        setting("INVITE_URL"),
 		DashboardChannel: setting("DASHBOARD_CHANNEL_ID"),
 		AnnounceChannel:  setting("ANNOUNCE_CHANNEL_ID"),
+		StaffChannel:     setting("STAFF_CHANNEL_ID"),
 		AdminRoleID:      setting("ADMIN_ROLE_ID"),
 		LinkedRoleID:     setting("LINKED_ROLE_ID"),
 	}
@@ -70,6 +71,7 @@ func Load(getenv func(string) string) (core.Config, error) {
 		{"GUILD_ID", cfg.GuildID},
 		{"DASHBOARD_CHANNEL_ID", cfg.DashboardChannel},
 		{"ANNOUNCE_CHANNEL_ID", cfg.AnnounceChannel},
+		{"STAFF_CHANNEL_ID", cfg.StaffChannel},
 		{"ADMIN_ROLE_ID", cfg.AdminRoleID},
 		{"LINKED_ROLE_ID", cfg.LinkedRoleID},
 	} {
@@ -167,6 +169,7 @@ func Redacted(cfg core.Config) slog.Value {
 		slog.Bool("invite_set", cfg.InviteURL != ""),
 		slog.Bool("dashboard_channel_set", cfg.DashboardChannel != ""),
 		slog.Bool("announce_channel_set", cfg.AnnounceChannel != ""),
+		slog.Bool("staff_channel_set", cfg.StaffChannel != ""),
 		slog.Bool("admin_role_set", cfg.AdminRoleID != ""),
 		slog.Bool("linked_role_set", cfg.LinkedRoleID != ""),
 		slog.Duration("refresh_every", cfg.RefreshEvery),
