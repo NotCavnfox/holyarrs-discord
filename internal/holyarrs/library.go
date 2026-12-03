@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -75,7 +76,7 @@ func (c *Client) RecentlyAdded(ctx context.Context, limit int) ([]core.Title, er
 			break
 		}
 		titles = append(titles, core.Title{ID: core.TitleID(a.TitleID), Name: a.Name, Year: int(a.Year),
-			Kind: mapKind(a.Kind), AddedAt: a.At.Time, PosterURL: publicURL(a.Poster), Artwork: storedArtwork(a.Poster)})
+			Kind: mapKind(a.Kind), AddedAt: a.At.Time, PosterURL: publicURL(a.Poster), Artwork: posterRef(a.Poster)})
 	}
 	return titles, nil
 }
@@ -133,18 +134,24 @@ func (c *Client) Poster(ctx context.Context, id core.TitleID) ([]byte, string, e
 	return c.Artwork(ctx, entry)
 }
 
-// Artwork returns one stored picture by the path HolyArrs lists it under
-// (core.Title.Artwork), at full size: a stored file, so HolyArrs fetches
-// nothing for it. It needs the library.artwork.read permission. Anything
+// Artwork returns one picture by the path core.Title.Artwork names, at full
+// size: a stored file, so HolyArrs fetches nothing for it, or a TMDB poster
+// through HolyArrs's TMDB route, which fetches it once and keeps it. It needs the library.artwork.read permission. Anything
 // that is not such a path gives core.ErrNotFound without a call.
 func (c *Client) Artwork(ctx context.Context, ref string) ([]byte, string, error) {
 	return c.artwork(ctx, ref, nil, maxArtwork)
 }
 
 // Thumbnail returns the same stored picture as a JPEG of at most 250 pixels
-// a side (?size=250), which HolyArrs scales itself. The poster grid uses it:
-// nine full-size posters do not fit the plugin's memory limit.
+// a side (?size=250), which HolyArrs scales itself. The poster grid uses it
+// for a poster too large to use at full size. A TMDB picture has no ?size:
+// its small copy is TMDB's own w185 size.
 func (c *Client) Thumbnail(ctx context.Context, ref string) ([]byte, string, error) {
+	if isTMDBRef(ref) {
+		if _, file, ok := strings.Cut(strings.TrimPrefix(ref, tmdbArtwork), "/"); ok {
+			return c.artwork(ctx, tmdbArtwork+tmdbSmallest+"/"+file, nil, maxThumbnail)
+		}
+	}
 	return c.artwork(ctx, ref, url.Values{"size": {thumbnailSize}}, maxThumbnail)
 }
 
@@ -152,7 +159,16 @@ func (c *Client) artwork(ctx context.Context, ref string, q url.Values, limit in
 	if storedArtwork(ref) == "" {
 		return nil, "", fmt.Errorf("holyarrs: artwork: not a stored picture: %w", core.ErrNotFound)
 	}
-	rep, err := c.do(ctx, call{method: http.MethodGet, path: ref, query: q, limit: limit, timeout: artworkTimeout})
+	// A TMDB picture HolyArrs has not kept yet is fetched on the call, within
+	// a budget; over it HolyArrs answers 429. Waiting would hold a poster
+	// slot for a minute, so the cell shows the title this round instead.
+	cl := call{method: http.MethodGet, path: ref, query: q, limit: limit, timeout: artworkTimeout}
+	if isTMDBRef(ref) {
+		// After such a 429 every TMDB read waits as long as HolyArrs said
+		// (Retry-After: 60): its budget is for the plugin as a whole.
+		cl.noRetry, cl.hold, cl.holdMax = true, "artwork-tmdb", 10*time.Minute
+	}
+	rep, err := c.do(ctx, cl)
 	if err != nil {
 		return nil, "", err
 	}
@@ -316,6 +332,44 @@ func (c *Client) RecentlyWatched(ctx context.Context, limit int) ([]core.Watched
 	return out, nil
 }
 
+// LeavingSoon reads the Leaving soon list (HolyArrs 1.3.18): the titles
+// clean-up rules picked, with the day each leaves, soonest first. It is
+// only a list; the rules preview, which acts, is never called. An older
+// HolyArrs has no such route: that comes back as core.ErrUnsupported.
+func (c *Client) LeavingSoon(ctx context.Context) ([]core.LeavingTitle, error) {
+	cl := call{method: http.MethodGet, path: "/api/v1/library/leaving-soon"}
+	rep, err := c.do(ctx, cl)
+	if err != nil {
+		return nil, unsupported(err)
+	}
+	var out struct {
+		Titles *[]struct {
+			ID       flexInt  `json:"id"`
+			Kind     string   `json:"kind"`
+			Name     string   `json:"name"`
+			Year     flexInt  `json:"year"`
+			Bytes    flexInt  `json:"bytes"`
+			LeavesAt flexTime `json:"leaves_at"`
+		} `json:"titles"`
+	}
+	if err := c.decode(cl, rep, &out); err != nil {
+		return nil, err
+	}
+	if out.Titles == nil {
+		return nil, c.fail(cl, fmt.Errorf("the answer holds no list of titles: %w", core.ErrUnsupported))
+	}
+	list := make([]core.LeavingTitle, 0, len(*out.Titles))
+	for _, t := range *out.Titles {
+		if t.ID <= 0 {
+			continue
+		}
+		list = append(list, core.LeavingTitle{Bytes: int64(t.Bytes), LeavesAt: t.LeavesAt.Time,
+			Title: core.Title{ID: core.TitleID(t.ID), Name: t.Name, Year: int(t.Year), Kind: mapKind(t.Kind)}})
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].LeavesAt.Before(list[j].LeavesAt) })
+	return list, nil
+}
+
 // Upcoming lists the calendar from today (UTC) for days days, soonest first.
 func (c *Client) Upcoming(ctx context.Context, days int) ([]core.CalendarItem, error) {
 	days = min(max(days, 1), 366)
@@ -333,6 +387,7 @@ func (c *Client) Upcoming(ctx context.Context, days int) ([]core.CalendarItem, e
 			EpisodeName string   `json:"episode_name"`
 			Album       string   `json:"album"`
 			Poster      string   `json:"poster"`
+			Timed       optBool  `json:"timed"`
 		} `json:"dates"`
 	}
 	if err := c.getJSON(ctx, "/api/v1/calendar", q, &out); err != nil {
@@ -341,7 +396,13 @@ func (c *Client) Upcoming(ctx context.Context, days int) ([]core.CalendarItem, e
 	items := make([]core.CalendarItem, 0, len(out.Dates))
 	for _, d := range out.Dates {
 		it := core.CalendarItem{Date: d.Date.Time, Title: core.Title{ID: core.TitleID(d.TitleID), Name: d.Name,
-			Year: int(d.Year), Kind: core.KindMovie, PosterURL: publicURL(d.Poster), Artwork: storedArtwork(d.Poster)}}
+			Year: int(d.Year), Kind: core.KindMovie, PosterURL: publicURL(d.Poster), Artwork: posterRef(d.Poster)}}
+		switch {
+		case d.Timed.Set && d.Timed.Val:
+			it.Timing = core.TimingExact
+		case d.Timed.Set:
+			it.Timing = core.TimingDay
+		}
 		switch d.Kind {
 		case "episode":
 			it.Title.Kind = core.KindShow

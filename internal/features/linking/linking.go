@@ -522,43 +522,75 @@ func (f *Feature) handleLink(ctx context.Context, in *core.Interaction) error {
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		return err
 	}
-	text, err := f.link(ctx, in)
+	msg, err := f.link(ctx, in)
 	if err != nil {
 		f.d.Log.Error("linking: /link", "err", err)
-		text = "Something went wrong on my side. Try /link again in a minute."
+		msg = core.Message{Content: "Something went wrong on my side. Try /link again in a minute."}
 	}
-	return f.d.DC.FollowUp(ctx, in, core.Message{Content: text}, true)
+	return f.d.DC.FollowUp(ctx, in, msg, true)
 }
 
-func (f *Feature) link(ctx context.Context, in *core.Interaction) (string, error) {
+func (f *Feature) link(ctx context.Context, in *core.Interaction) (core.Message, error) {
+	say := func(text string) (core.Message, error) { return core.Message{Content: text}, nil }
 	if err := f.load(); err != nil {
-		return "", err
+		return core.Message{}, err
 	}
 	if l, ok := f.d.Links.ByDiscord(in.UserID); ok {
-		return "You are already linked to **" + escapeMarkdown(l.UserName) +
-			"**. Run /unlink first if you want to link a different HolyArrs user.", nil
+		return say("You are already linked to **" + escapeMarkdown(l.UserName) +
+			"**. Run /unlink first if you want to link a different HolyArrs user.")
 	}
 	if !snowflake(in.UserID) {
-		return "", errors.New("linking: the caller has no usable Discord user id")
+		return core.Message{}, errors.New("linking: the caller has no usable Discord user id")
 	}
 	if text := f.checkSupport(ctx); text != "" {
-		return text, nil
+		return say(text)
 	}
-	code, expires, err := f.newCode(ctx, in.UserID)
+	lc, err := f.newCode(ctx, in.UserID)
 	if err != nil {
 		if errors.Is(err, core.ErrRateLimited) || errors.Is(err, core.ErrForbidden) {
-			return haDown(err), nil
+			return say(haDown(err))
 		}
-		return "", err
+		return core.Message{}, err
 	}
-	f.setPending(in.UserID, expires)
+	f.setPending(in.UserID, lc.Expires)
 	f.poke()
-	return "Your link code: `" + code + "`\n" +
-		"It expires " + relTime(expires) + ".\n\n" +
-		"1. Sign in to HolyArrs.\n" +
-		"2. Open " + whereToEnter + " and type this code.\n" +
-		"3. I will message you here on Discord once the link is confirmed.\n\n" +
-		"Keep the code to yourself.", nil
+	head := "Your link code: `" + lc.Code + "`\n" +
+		"It expires " + relTime(lc.Expires) + ".\n\n"
+	tail := "Keep the code to yourself."
+	open := linkURL(f.d.Cfg.HolyArrsURL, lc.Path)
+	if open == "" {
+		return say(head +
+			"1. Sign in to HolyArrs.\n" +
+			"2. Open " + whereToEnter + " and type this code.\n" +
+			"3. I will message you here on Discord once the link is confirmed.\n\n" + tail)
+	}
+	return core.Message{
+		Content: head +
+			"1. Press **" + linkButton + "** below and sign in if asked. HolyArrs shows the code filled in: check it and confirm. " +
+			"You can also open " + whereToEnter + " and type this code.\n" +
+			"2. I will message you here on Discord once the link is confirmed.\n\n" + tail,
+		Rows: [][]core.Button{{{Label: linkButton, URL: open, Style: core.ButtonLink}}},
+	}, nil
+}
+
+// linkButton is the label of the button that opens My account with the code.
+const linkButton = "Link in HolyArrs"
+
+// maxButtonURL is the longest address Discord takes on a link button.
+const maxButtonURL = 512
+
+// linkURL is the address of the /link button: the HolyArrs address the owner
+// set (scheme and host) followed by the path HolyArrs gave with the code. It
+// is "" when either is missing, so /link falls back to the code alone.
+func linkURL(site, path string) string {
+	if site == "" || path == "" || !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
+		return ""
+	}
+	u := site + path
+	if len(u) > maxButtonURL {
+		return ""
+	}
+	return u
 }
 
 // checkSupport returns the reply to give when a link could not be seen
@@ -584,19 +616,19 @@ func (f *Feature) checkSupport(ctx context.Context) string {
 }
 
 // newCode asks HolyArrs for a code and tidies the answer.
-func (f *Feature) newCode(ctx context.Context, discordID string) (code string, expires time.Time, err error) {
-	code, expires, err = f.d.HA.NewLinkCode(ctx, discordID)
+func (f *Feature) newCode(ctx context.Context, discordID string) (core.LinkCode, error) {
+	lc, err := f.d.HA.NewLinkCode(ctx, discordID)
 	if err != nil {
-		return "", time.Time{}, err
+		return core.LinkCode{}, err
 	}
-	code = strings.TrimSpace(strings.ReplaceAll(code, "`", ""))
-	if code == "" {
-		return "", time.Time{}, errors.New("linking: HolyArrs returned an empty link code")
+	lc.Code = strings.TrimSpace(strings.ReplaceAll(lc.Code, "`", ""))
+	if lc.Code == "" {
+		return core.LinkCode{}, errors.New("linking: HolyArrs returned an empty link code")
 	}
-	if expires.IsZero() {
-		expires = f.d.Now().Add(defaultCodeLife)
+	if lc.Expires.IsZero() {
+		lc.Expires = f.d.Now().Add(defaultCodeLife)
 	}
-	return code, expires, nil
+	return lc, nil
 }
 
 // unlinkResult is how an unlink went.

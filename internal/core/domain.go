@@ -43,8 +43,9 @@ type Title struct {
 	// use HolyArrs.Poster and upload the bytes.
 	PosterURL string
 	// Artwork names the poster HolyArrs has stored for the title, for
-	// HolyArrs.Artwork. Empty when it has none. It is opaque and not a URL
-	// Discord could fetch.
+	// HolyArrs.Artwork. On Recently added and Coming up it can also name a
+	// TMDB poster HolyArrs fetches and keeps when asked. Empty when there is
+	// neither. It is opaque and not a URL Discord could fetch.
 	Artwork string
 	// SizeBytes is how much the title's files take on disk; 0 for a title
 	// with no files yet. Set by HolyArrs.Title only.
@@ -78,9 +79,30 @@ type WatchedTitle struct {
 
 // CalendarItem is one upcoming release.
 type CalendarItem struct {
-	Title Title
-	Label string // for example "S02E05 · The Bridge"; empty for movies
-	Date  time.Time
+	Title  Title
+	Label  string // for example "S02E05 · The Bridge"; empty for movies
+	Date   time.Time
+	Timing Timing
+}
+
+// Timing says whether a CalendarItem's Date is an exact time.
+type Timing int
+
+const (
+	// TimingUnknown: HolyArrs did not say (older versions send no "timed").
+	TimingUnknown Timing = iota
+	// TimingExact: Date is the release or air time.
+	TimingExact
+	// TimingDay: Date is a day with no time, sent as midnight UTC of that day.
+	TimingDay
+)
+
+// LeavingTitle is a library title clean-up rules picked to remove, with
+// when it goes. Title holds ID, Name, Year and Kind only.
+type LeavingTitle struct {
+	Title    Title
+	Bytes    int64     // what removing it frees on disk
+	LeavesAt time.Time // zero when unknown
 }
 
 // RequestStatus is the state of a request.
@@ -170,6 +192,16 @@ type RemoteLink struct {
 	CreatedAt time.Time // zero when unknown
 }
 
+// LinkCode is a one-time code HolyArrs made for linking one outside account.
+type LinkCode struct {
+	Code    string
+	Expires time.Time // zero when HolyArrs did not say
+	// Path opens My account with the code filled in: HolyArrs's URL base plus
+	// "/settings/account?link=<code>", without scheme or host. Empty when
+	// HolyArrs is older than 1.3.18, which does not send it.
+	Path string
+}
+
 // Link ties one Discord member to one HolyArrs user.
 type Link struct {
 	DiscordID    string
@@ -185,9 +217,12 @@ type Link struct {
 // Config is everything the owner sets, read once at start. Saving settings
 // restarts the plugin, so it never changes while running.
 type Config struct {
-	BotToken         string
-	GuildID          string
-	InviteURL        string
+	BotToken  string
+	GuildID   string
+	InviteURL string
+	// HolyArrsURL is the address people open HolyArrs at, scheme and host
+	// only ("https://media.example.com"). Empty when not set.
+	HolyArrsURL      string
 	DashboardChannel string
 	AnnounceChannel  string
 	// StaffChannel is where staff alerts go. Empty turns them off.

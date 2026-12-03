@@ -147,6 +147,11 @@ func TestLoadErrors(t *testing.T) {
 		{"invite no scheme", map[string]string{SettingPrefix + "INVITE_URL": "discord.gg/abc"}, []string{"INVITE_URL"}},
 		{"invite no host", map[string]string{SettingPrefix + "INVITE_URL": "https://"}, []string{"INVITE_URL"}},
 		{"invite garbage", map[string]string{SettingPrefix + "INVITE_URL": "https://%zz"}, []string{"INVITE_URL"}},
+		{"holyarrs url no scheme", map[string]string{SettingPrefix + "HOLYARRS_URL": "media.example.com"}, []string{"HOLYARRS_URL"}},
+		{"holyarrs url ftp", map[string]string{SettingPrefix + "HOLYARRS_URL": "ftp://media.example.com"}, []string{"HOLYARRS_URL"}},
+		{"holyarrs url no host", map[string]string{SettingPrefix + "HOLYARRS_URL": "https://"}, []string{"HOLYARRS_URL"}},
+		{"holyarrs url with password", map[string]string{SettingPrefix + "HOLYARRS_URL": "https://me:pw@media.example.com"}, []string{"HOLYARRS_URL"}},
+		{"holyarrs url garbage", map[string]string{SettingPrefix + "HOLYARRS_URL": "https://%zz"}, []string{"HOLYARRS_URL"}},
 		{"toggle yes", map[string]string{SettingPrefix + "ENABLE_DASHBOARD": "yes"}, []string{"ENABLE_DASHBOARD"}},
 		{"toggle 1", map[string]string{SettingPrefix + "ENABLE_ANNOUNCE": "1"}, []string{"ENABLE_ANNOUNCE"}},
 		{"toggle off", map[string]string{SettingPrefix + "ENABLE_REQUESTS": "off"}, []string{"ENABLE_REQUESTS"}},
@@ -184,7 +189,7 @@ func TestLoadErrors(t *testing.T) {
 
 func TestErrorsNeverEchoValues(t *testing.T) {
 	// A token pasted into the wrong setting must not come back in the error.
-	for _, key := range []string{"GUILD_ID", "DASHBOARD_CHANNEL_ID", "INVITE_URL", "REFRESH_MINUTES", "ENABLE_DASHBOARD", "ADMIN_ROLE_ID"} {
+	for _, key := range []string{"GUILD_ID", "DASHBOARD_CHANNEL_ID", "INVITE_URL", "HOLYARRS_URL", "REFRESH_MINUTES", "ENABLE_DASHBOARD", "ADMIN_ROLE_ID"} {
 		_, err := Load(env(map[string]string{SettingPrefix + key: botSecret}))
 		if err == nil {
 			t.Fatalf("%s: nil error", key)
@@ -195,10 +200,29 @@ func TestErrorsNeverEchoValues(t *testing.T) {
 	}
 }
 
+// The HolyArrs address keeps only its scheme and host: HolyArrs's link path
+// already starts with its own URL base.
+func TestHolyArrsURL(t *testing.T) {
+	for raw, want := range map[string]string{
+		"":                                       "",
+		" https://media.example.com ":            "https://media.example.com",
+		"https://media.example.com/":             "https://media.example.com",
+		"https://media.example.com/holyarrs/":    "https://media.example.com",
+		"HTTP://192.168.1.5:7878/x?y=1#z":        "http://192.168.1.5:7878",
+		"https://Media.Example.com:8443/library": "https://Media.Example.com:8443",
+	} {
+		cfg, err := Load(env(map[string]string{SettingPrefix + "HOLYARRS_URL": raw}))
+		if err != nil || cfg.HolyArrsURL != want {
+			t.Errorf("%q: got %q, %v; want %q", raw, cfg.HolyArrsURL, err, want)
+		}
+	}
+}
+
 func TestRedacted(t *testing.T) {
 	const invite, channel, role = "https://discord.gg/sEcReTinvite", "222222222222222222", "333333333333333333"
 	cfg, err := Load(env(map[string]string{
 		SettingPrefix + "INVITE_URL":           invite,
+		SettingPrefix + "HOLYARRS_URL":         "https://sEcReThost.example.com",
 		SettingPrefix + "DASHBOARD_CHANNEL_ID": channel,
 		SettingPrefix + "ADMIN_ROLE_ID":        role,
 	}))
@@ -209,12 +233,12 @@ func TestRedacted(t *testing.T) {
 	slog.New(slog.NewTextHandler(&buf, nil)).Info("config", "cfg", Redacted(cfg))
 	out := buf.String() + Redacted(cfg).String()
 	// Counts only: no token, no Discord id, no invite link.
-	for _, s := range []string{botSecret, pluginSecret, cfg.GuildID, invite, "sEcReTinvite", channel, role} {
+	for _, s := range []string{botSecret, pluginSecret, cfg.GuildID, invite, "sEcReTinvite", "sEcReThost", channel, role} {
 		if strings.Contains(out, s) {
 			t.Fatalf("Redacted leaks %q: %s", s, out)
 		}
 	}
-	for _, w := range []string{"[redacted]", "guild_set=true", "invite_set=true", "dashboard_channel_set=true",
+	for _, w := range []string{"[redacted]", "guild_set=true", "invite_set=true", "holyarrs_url_set=true", "dashboard_channel_set=true",
 		"announce_channel_set=false", "admin_role_set=true", "linked_role_set=false"} {
 		if !strings.Contains(out, w) {
 			t.Fatalf("output lacks %s: %s", w, out)

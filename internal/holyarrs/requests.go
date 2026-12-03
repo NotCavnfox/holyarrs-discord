@@ -14,7 +14,12 @@ import (
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 )
 
-const askedByBatch = 200 // HolyArrs takes at most 200 title ids a call
+const (
+	askedByBatch = 200 // HolyArrs takes at most 200 title ids a call
+	// askHoldMax is the longest the bot answers a person's requests of one
+	// kind itself after HolyArrs said they are over their weekly limit.
+	askHoldMax = time.Hour
+)
 
 // Users lists the people on the server: id and name only.
 func (c *Client) Users(ctx context.Context) ([]core.User, error) {
@@ -38,23 +43,41 @@ func (c *Client) Users(ctx context.Context) ([]core.User, error) {
 
 // NewLinkCode asks for a one-time code bound to external (at most 100
 // characters). A new call for the same external replaces the old code.
-func (c *Client) NewLinkCode(ctx context.Context, external string) (string, time.Time, error) {
+// HolyArrs 1.3.18 and newer also send link_path, My account with the code
+// filled in; it is kept only when it is a plain path inside HolyArrs.
+func (c *Client) NewLinkCode(ctx context.Context, external string) (core.LinkCode, error) {
 	cl := call{method: http.MethodPost, path: "/api/v1/plugin-hooks/link", body: map[string]string{"external": external}}
 	rep, err := c.do(ctx, cl)
 	if err != nil {
-		return "", time.Time{}, err
+		return core.LinkCode{}, err
 	}
 	var out struct {
-		Code    string   `json:"code"`
-		Expires flexTime `json:"expires"`
+		Code     string   `json:"code"`
+		Expires  flexTime `json:"expires"`
+		LinkPath flexStr  `json:"link_path"`
 	}
 	if err := c.decode(cl, rep, &out); err != nil {
-		return "", time.Time{}, err
+		return core.LinkCode{}, err
 	}
 	if out.Code == "" {
-		return "", time.Time{}, c.fail(cl, errors.New("the answer holds no code"))
+		return core.LinkCode{}, c.fail(cl, errors.New("the answer holds no code"))
 	}
-	return out.Code, out.Expires.Time, nil
+	return core.LinkCode{Code: out.Code, Expires: out.Expires.Time, Path: sitePath(string(out.LinkPath))}, nil
+}
+
+// sitePath keeps p only when it is a plain path inside HolyArrs, safe to put
+// after the address people open HolyArrs at: it starts with one "/" and has
+// no spaces, control characters or backslashes.
+func sitePath(p string) string {
+	if len(p) < 2 || len(p) > 300 || p[0] != '/' || p[1] == '/' {
+		return ""
+	}
+	for _, r := range p {
+		if r <= ' ' || r == 0x7f || r == '\\' || r > '~' {
+			return ""
+		}
+	}
+	return p
 }
 
 const linksPath = "/api/v1/plugin-hooks/links"
@@ -289,7 +312,12 @@ func (c *Client) CreateRequest(ctx context.Context, as core.UserID, what core.Se
 	if !ok {
 		return core.Request{}, fmt.Errorf("holyarrs: POST %s: %q is not a search result reference", path, what.Ref)
 	}
-	cl := call{method: http.MethodPost, path: path, forUser: as, body: map[string]string{"id": id, "kind": kind}}
+	// Over the weekly limit HolyArrs says when the person can ask again. The
+	// same person asking for the same kind is answered here until then, but
+	// for an hour at most: the owner can raise the limit, and a request that
+	// is withdrawn may free a place, so HolyArrs is asked again after that.
+	cl := call{method: http.MethodPost, path: path, forUser: as, body: map[string]string{"id": id, "kind": kind},
+		hold: "asks:" + string(as) + ":" + kind, holdMax: askHoldMax}
 	rep, err := c.do(ctx, cl)
 	if err != nil {
 		var ae *apiError

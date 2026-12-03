@@ -20,14 +20,27 @@ var (
 	ErrTooLarge         = errors.New("larger than the size cap")          // an answer over the bytes the caller allows
 )
 
+// RetryAfter is how long HolyArrs asked to wait before the call that failed
+// with err is worth trying again (a 429 with Retry-After: the weekly request
+// limit, or too many new pictures at once). It is 0 when HolyArrs did not
+// say, which is the case for its general "calling too often" answer.
+func RetryAfter(err error) time.Duration {
+	var r interface{ RetryAfter() time.Duration }
+	if errors.As(err, &r) {
+		return max(r.RetryAfter(), 0)
+	}
+	return 0
+}
+
 // HolyArrs is the port to the HolyArrs server. Implemented by
 // internal/holyarrs; faked in tests.
 type HolyArrs interface {
 	// Users lists the names of people on the server.
 	Users(ctx context.Context) ([]User, error)
 	// NewLinkCode asks HolyArrs for a one-time code bound to an outside id
-	// (the Discord user id). The person types it in My account.
-	NewLinkCode(ctx context.Context, external string) (code string, expires time.Time, err error)
+	// (the Discord user id). The person types it in My account, or opens
+	// LinkCode.Path, which fills it in for them.
+	NewLinkCode(ctx context.Context, external string) (LinkCode, error)
 	// Links lists the links HolyArrs holds for this plugin, for users who can
 	// still sign in. HolyArrs is the source of truth for who is linked.
 	// Returns ErrUnsupported when HolyArrs has no such route.
@@ -57,6 +70,10 @@ type HolyArrs interface {
 	// RecentlyWatched returns titles by latest watch time, newest first.
 	RecentlyWatched(ctx context.Context, limit int) ([]WatchedTitle, error)
 	Upcoming(ctx context.Context, days int) ([]CalendarItem, error)
+	// LeavingSoon lists the titles clean-up rules will remove, soonest
+	// first. Reading it changes nothing. Returns ErrUnsupported when
+	// HolyArrs has no such list (before 1.3.18).
+	LeavingSoon(ctx context.Context) ([]LeavingTitle, error)
 
 	// AskedBy returns who asked for each library title. HolyArrs gives a
 	// plugin no list of requests; this lookup and CreateRequest's own

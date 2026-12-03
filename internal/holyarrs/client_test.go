@@ -273,9 +273,40 @@ func TestUsersAndLinkCode(t *testing.T) {
 	if err != nil || fmt.Sprint(us) != "[{1 owner} {7 kim}]" {
 		t.Fatalf("users %v err %v", us, err)
 	}
-	code, exp, err := c.NewLinkCode(context.Background(), "discord-42")
-	if err != nil || code != "1234-5678" || !exp.Equal(time.Date(2026, 11, 25, 10, 10, 0, 0, time.UTC)) {
-		t.Fatalf("code %q exp %v err %v", code, exp, err)
+	// HolyArrs before 1.3.18 sends no link_path.
+	lc, err := c.NewLinkCode(context.Background(), "discord-42")
+	if err != nil || lc.Code != "1234-5678" || !lc.Expires.Equal(time.Date(2026, 11, 25, 10, 10, 0, 0, time.UTC)) || lc.Path != "" {
+		t.Fatalf("code %+v err %v", lc, err)
+	}
+}
+
+// HolyArrs 1.3.18 also sends link_path: its URL base and My account with
+// the code filled in. Anything that is not a plain path inside HolyArrs is
+// dropped, and the code is still given.
+func TestLinkCodePath(t *testing.T) {
+	for path, want := range map[string]string{
+		`"/settings/account?link=1234-5678"`:          "/settings/account?link=1234-5678",
+		`"/holyarrs/settings/account?link=1234-5678"`: "/holyarrs/settings/account?link=1234-5678",
+		`"//evil.example/settings/account"`:           "",
+		`"https://evil.example/settings/account"`:     "",
+		`"/settings/account?link=1 2"`:                "",
+		`"/settings\\account"`:                        "",
+		`"/settings/account?link=\u0000"`:             "",
+		`"settings/account"`:                          "",
+		`""`:                                          "",
+		`null`:                                        "",
+		`17`:                                          "",
+		`"/` + strings.Repeat("a", 400) + `"`:         "",
+	} {
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /api/v1/plugin-hooks/link", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"code":"1234-5678","expires":"2026-11-25T10:10:00Z","link_path":` + path + `}`))
+		})
+		c, _ := newTest(t, mux)
+		lc, err := c.NewLinkCode(context.Background(), "discord-42")
+		if err != nil || lc.Code != "1234-5678" || lc.Path != want {
+			t.Errorf("link_path %s: got %+v, %v; want path %q", path, lc, err, want)
+		}
 	}
 }
 
@@ -492,7 +523,7 @@ func TestRecentlyAddedTitleAndPoster(t *testing.T) {
 		!got[0].AddedAt.Equal(time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC)) {
 		t.Errorf("first %+v", got[0])
 	}
-	if got[1].ID != 3 || got[1].PosterURL != "https://image.tmdb.org/t/p/w500/x.jpg" || got[1].Artwork != "" || got[2].Kind != core.KindAlbum || !got[2].AddedAt.IsZero() {
+	if got[1].ID != 3 || got[1].PosterURL != "https://image.tmdb.org/t/p/w500/x.jpg" || got[1].Artwork != "/api/v1/artwork/tmdb/w500/x.jpg" || got[2].Kind != core.KindAlbum || !got[2].AddedAt.IsZero() {
 		t.Errorf("rest %+v %+v", got[1], got[2])
 	}
 	if got, _ := c.RecentlyAdded(ctx, 1); len(got) != 1 {
@@ -557,6 +588,73 @@ func TestRecentlyAddedTitleAndPoster(t *testing.T) {
 	}
 	if artCalls != before {
 		t.Errorf("%d calls for refs that are not stored pictures", artCalls-before)
+	}
+}
+
+// A poster HolyArrs holds only as a TMDB link is read through HolyArrs's own
+// TMDB route, which fetches and keeps the picture: the plugin never calls
+// TMDB. Anything else that is not stored stays without artwork.
+func TestTMDBPosterRef(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://image.tmdb.org/t/p/w500/abc_D-1.jpg":                         "/api/v1/artwork/tmdb/w500/abc_D-1.jpg",
+		"https://image.tmdb.org/t/p/w342/a.png":                               "/api/v1/artwork/tmdb/w342/a.png",
+		"https://image.tmdb.org/t/p/h632/a.webp":                              "/api/v1/artwork/tmdb/h632/a.webp",
+		"https://image.tmdb.org/t/p/original/abc.jpg":                         "/api/v1/artwork/tmdb/w500/abc.jpg", // a poster-sized copy, not the original
+		"/api/v1/artwork/p9.jpg":                                              "/api/v1/artwork/p9.jpg",
+		"https://image.tmdb.org/t/p/w501/abc.jpg":                             "",
+		"https://image.tmdb.org/t/p/w500/abc.gif":                             "",
+		"https://image.tmdb.org/t/p/w500/a.b.jpg":                             "",
+		"https://image.tmdb.org/t/p/w500/.jpg":                                "",
+		"https://image.tmdb.org/t/p/w500/x/abc.jpg":                           "",
+		"https://image.tmdb.org/t/p/w500/abc.jpg?x=1":                         "",
+		"https://image.tmdb.org/t/p/w500/../abc.jpg":                          "",
+		"http://image.tmdb.org/t/p/w500/abc.jpg":                              "",
+		"https://image.tmdb.org.evil/t/p/w500/abc.jpg":                        "",
+		"https://static.tvmaze.com/uploads/images/a.jpg":                      "",
+		"https://meta.example/v1/img/tmdb/w500/abc.jpg":                       "",
+		"https://image.tmdb.org/t/p/w500/" + strings.Repeat("a", 80) + ".jpg": "",
+		"": "",
+	} {
+		if got := posterRef(in); got != want {
+			t.Errorf("posterRef(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The TMDB route answers 429 with Retry-After when HolyArrs may fetch no more
+// new pictures for now. That read is not retried: the cell shows the title
+// this round. The small copy of a TMDB poster is TMDB's own w185 size.
+func TestTMDBArtworkReads(t *testing.T) {
+	var calls atomic.Int32
+	busy := true
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/artwork/tmdb/{size}/{file}", func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.RawQuery != "" {
+			t.Errorf("query %q", r.URL.RawQuery)
+		}
+		if busy {
+			w.Header().Set("Retry-After", "60")
+			http.Error(w, "too many new pictures, try again in a minute", http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write([]byte(r.PathValue("size") + "/" + r.PathValue("file")))
+	})
+	c, sl := newTest(t, mux)
+	ctx := context.Background()
+	ref := posterRef("https://image.tmdb.org/t/p/w500/abc.jpg")
+	_, _, err := c.Artwork(ctx, ref)
+	if !errors.Is(err, core.ErrRateLimited) || calls.Load() != 1 || len(sl.all()) != 0 {
+		t.Fatalf("err %v, calls %d, sleeps %v", err, calls.Load(), sl.all())
+	}
+	busy = false
+	c.now = func() time.Time { return time.Now().Add(2 * time.Minute) } // past the wait HolyArrs asked for
+	if data, ct, err := c.Artwork(ctx, ref); err != nil || string(data) != "w500/abc.jpg" || ct != "image/jpeg" {
+		t.Errorf("artwork %q %q %v", data, ct, err)
+	}
+	if data, _, err := c.Thumbnail(ctx, ref); err != nil || string(data) != "w185/abc.jpg" {
+		t.Errorf("thumbnail %q %v", data, err)
 	}
 }
 
@@ -639,7 +737,7 @@ func TestUpcoming(t *testing.T) {
 		_, _ = w.Write([]byte(`{"dates":[
 			{"title_id":2,"name":"Dune","year":2021,"kind":"digital","date":"2026-11-30T00:00:00Z","timed":false,"poster":"/api/v1/artwork/d.jpg"},
 			{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-26T20:00:00Z","season":2,"episode":5,"episode_name":"The Bridge","timed":true},
-			{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-27T20:00:00Z","season":2,"episode":6},
+			{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-27T20:00:00Z","season":2,"episode":6,"poster":"https://image.tmdb.org/t/p/w500/dark.jpg"},
 			{"title_id":4,"name":"Low","kind":"album","date":"2026-11-28T00:00:00Z","album":"Hey What"}]}`))
 	}))
 	c.now = func() time.Time { return time.Date(2026, 11, 25, 15, 4, 5, 0, time.UTC) }
@@ -650,11 +748,91 @@ func TestUpcoming(t *testing.T) {
 	if items[0].Label != "S02E05 · The Bridge" || items[0].Title.Kind != core.KindShow || items[0].Title.ID != 9 {
 		t.Errorf("episode %+v", items[0])
 	}
+	if items[1].Title.Artwork != "/api/v1/artwork/tmdb/w500/dark.jpg" || items[1].Title.PosterURL != "https://image.tmdb.org/t/p/w500/dark.jpg" {
+		t.Errorf("TMDB poster %+v", items[1].Title)
+	}
 	if items[1].Label != "S02E06" || items[2].Label != "Hey What" || items[2].Title.Kind != core.KindAlbum {
 		t.Errorf("middle %+v %+v", items[1], items[2])
 	}
 	if items[3].Title.Name != "Dune" || items[3].Label != "" || items[3].Title.Kind != core.KindMovie || items[3].Title.PosterURL != "" || items[3].Title.Artwork != "/api/v1/artwork/d.jpg" || items[3].Title.Year != 2021 {
 		t.Errorf("movie %+v", items[3])
+	}
+	// "timed" says whether the date is an exact time; without it (an older
+	// HolyArrs) the timing is unknown.
+	for i, want := range []core.Timing{core.TimingExact, core.TimingUnknown, core.TimingUnknown, core.TimingDay} {
+		if items[i].Timing != want {
+			t.Errorf("item %d (%s): timing %v, want %v", i, items[i].Title.Name, items[i].Timing, want)
+		}
+	}
+}
+
+// "timed" read defensively: anything but a boolean is "not said".
+func TestUpcomingTimedField(t *testing.T) {
+	for raw, want := range map[string]core.Timing{
+		`true`: core.TimingExact, `false`: core.TimingDay, `"true"`: core.TimingExact, `"false"`: core.TimingDay,
+		`null`: core.TimingUnknown, `1`: core.TimingUnknown, `"soon"`: core.TimingUnknown, `{}`: core.TimingUnknown,
+	} {
+		c, _ := newTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"dates":[{"title_id":9,"name":"Dark","kind":"episode","date":"2026-11-26T00:00:00Z","timed":` + raw + `}]}`))
+		}))
+		items, err := c.Upcoming(context.Background(), 7)
+		if err != nil || len(items) != 1 || items[0].Timing != want {
+			t.Errorf("timed %s: %+v %v, want %v", raw, items, err, want)
+		}
+	}
+}
+
+// GET /library/leaving-soon (HolyArrs 1.3.18) lists the titles clean-up
+// rules picked, soonest first. An older HolyArrs has no such route.
+func TestLeavingSoon(t *testing.T) {
+	status, body := 200, `{"titles":[
+		{"id":12,"kind":"show","name":"Dark","bytes":5000,"why":["Watched by everyone"],"leaves_at":"2026-12-09T00:00:00Z"},
+		{"id":"7","kind":"movie","name":"Dune","year":2021,"bytes":"4000","why":[],"leaves_at":"2026-12-05T00:00:00Z"},
+		{"kind":"movie","name":"No id","leaves_at":"2026-12-01T00:00:00Z"}]}`
+	c, _ := newTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/library/leaving-soon" || r.URL.RawQuery != "" {
+			t.Errorf("leaving soon: %s %s?%s", r.Method, r.URL.Path, r.URL.RawQuery)
+		}
+		if status != 200 {
+			fail(w, status, body)
+			return
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	ctx := context.Background()
+	got, err := c.LeavingSoon(ctx)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got[0].Title.ID != 7 || got[0].Title.Name != "Dune" || got[0].Title.Year != 2021 || got[0].Title.Kind != core.KindMovie ||
+		got[0].Bytes != 4000 || !got[0].LeavesAt.Equal(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("first %+v", got[0])
+	}
+	if got[1].Title.ID != 12 || got[1].Title.Kind != core.KindShow {
+		t.Errorf("second %+v", got[1])
+	}
+
+	body = `{"titles":[]}`
+	if got, err := c.LeavingSoon(ctx); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("empty: %+v %v", got, err)
+	}
+	// An answer without the list is not this route answering.
+	body = `{"something":"else"}`
+	if _, err := c.LeavingSoon(ctx); !errors.Is(err, core.ErrUnsupported) {
+		t.Errorf("no list: %v", err)
+	}
+	for _, tc := range []struct {
+		status int
+		msg    string
+	}{{404, "404 page not found"}, {405, "method not allowed"}, {403, "plugins can't use this route"}} {
+		status, body = tc.status, tc.msg
+		if _, err := c.LeavingSoon(ctx); !errors.Is(err, core.ErrUnsupported) {
+			t.Errorf("%d: %v", tc.status, err)
+		}
+	}
+	status, body = 403, "this plugin was not given the library.read permission"
+	if _, err := c.LeavingSoon(ctx); !errors.Is(err, core.ErrForbidden) || errors.Is(err, core.ErrUnsupported) {
+		t.Errorf("missing scope: %v", err)
 	}
 }
 
@@ -779,15 +957,21 @@ func TestCreateRequest(t *testing.T) {
 	if err != nil || req.ID != "32" || req.Status != core.RequestAvailable || req.Title.ID != 5 || fmt.Sprint(req.AskedBy) != "[2 7]" {
 		t.Errorf("joined %+v %v", req, err)
 	}
-	for m, want := range map[string]error{"inlib": core.ErrAlreadyAvailable, "limit": core.ErrLimit, "unlinked": core.ErrNotLinked, "kid": core.ErrForbidden} {
-		mode = m
-		if _, err := c.CreateRequest(ctx, "7", show); !errors.Is(err, want) {
-			t.Errorf("%s: got %v, want %v", m, err, want)
+	// The weekly limit goes last: after it the bot holds this person's
+	// requests of this kind for a while (TestAskLimitRetryAfter).
+	for _, tc := range []struct {
+		mode string
+		want error
+	}{{"inlib", core.ErrAlreadyAvailable}, {"unlinked", core.ErrNotLinked}, {"kid", core.ErrForbidden}, {"limit", core.ErrLimit}} {
+		mode = tc.mode
+		if _, err := c.CreateRequest(ctx, "7", show); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.mode, err, tc.want)
 		}
 	}
 	if len(sl.all()) != 0 {
 		t.Errorf("the weekly limit must not be retried, waits %v", sl.all())
 	}
+	c.now = func() time.Time { return time.Now().Add(2 * time.Hour) } // past the hold
 	mode = "conflict"
 	if _, err := c.CreateRequest(ctx, "7", show); err == nil || errors.Is(err, core.ErrAlreadyAvailable) || !strings.Contains(err.Error(), "asked again") {
 		t.Errorf("other conflict: %v", err)
@@ -799,6 +983,102 @@ func TestCreateRequest(t *testing.T) {
 		if _, err := c.CreateRequest(ctx, "7", core.SearchResult{Ref: ref}); err == nil {
 			t.Errorf("ref %q accepted", ref)
 		}
+	}
+}
+
+// Over the weekly limit HolyArrs says when the person can ask again
+// (Retry-After, and retry_at in the body). The error carries that wait, and
+// the bot does not ask again for that person and kind for up to an hour:
+// the answer would be the same, unless the owner changes the limit.
+func TestAskLimitRetryAfter(t *testing.T) {
+	var calls atomic.Int32
+	header := "259200" // three days
+	c, sl := newTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if header != "" {
+			w.Header().Set("Retry-After", header)
+		}
+		writeJSON(w, 429, map[string]any{"error": "weekly limit reached", "retry_at": "2026-12-04T12:00:00Z", "per_week": 3, "kind": "movie"})
+	}))
+	t0 := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	now := t0
+	c.now = func() time.Time { return now }
+	ctx := context.Background()
+	movie := core.SearchResult{Ref: "movie:tmdb:949", Name: "Heat", Kind: core.KindMovie}
+	show := core.SearchResult{Ref: "show:tmdb:70523", Name: "Dark", Kind: core.KindShow}
+
+	_, err := c.CreateRequest(ctx, "7", movie)
+	if !errors.Is(err, core.ErrLimit) || core.RetryAfter(err) != 72*time.Hour || calls.Load() != 1 || len(sl.all()) != 0 {
+		t.Fatalf("err %v wait %v calls %d sleeps %v", err, core.RetryAfter(err), calls.Load(), sl.all())
+	}
+	// Ten minutes on: answered here, with the wait that is left.
+	now = t0.Add(10 * time.Minute)
+	_, err = c.CreateRequest(ctx, "7", movie)
+	if !errors.Is(err, core.ErrLimit) || core.RetryAfter(err) != 72*time.Hour-10*time.Minute || calls.Load() != 1 {
+		t.Fatalf("held: err %v wait %v calls %d", err, core.RetryAfter(err), calls.Load())
+	}
+	// Another kind, or another person, is asked.
+	if _, err := c.CreateRequest(ctx, "7", show); !errors.Is(err, core.ErrLimit) || calls.Load() != 2 {
+		t.Fatalf("other kind: %v, calls %d", err, calls.Load())
+	}
+	if _, err := c.CreateRequest(ctx, "8", movie); !errors.Is(err, core.ErrLimit) || calls.Load() != 3 {
+		t.Fatalf("other person: %v, calls %d", err, calls.Load())
+	}
+	// After an hour HolyArrs is asked again, in case the limit changed.
+	now = t0.Add(time.Hour + time.Second)
+	header = "" // no header: the wait comes from retry_at
+	_, err = c.CreateRequest(ctx, "7", movie)
+	if !errors.Is(err, core.ErrLimit) || calls.Load() != 4 || core.RetryAfter(err) != 23*time.Hour-time.Second {
+		t.Fatalf("after the hold: err %v wait %v calls %d", err, core.RetryAfter(err), calls.Load())
+	}
+}
+
+// A 429 from the TMDB picture route holds every TMDB read for as long as
+// HolyArrs asked (Retry-After: 60). Stored pictures are not held, and the
+// plugin limit's 429, which carries no Retry-After, is retried as before.
+func TestArtworkRetryAfter(t *testing.T) {
+	var tmdb, stored atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/artwork/tmdb/{size}/{file}", func(w http.ResponseWriter, r *http.Request) {
+		tmdb.Add(1)
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "too many new pictures, try again in a minute", http.StatusTooManyRequests)
+	})
+	mux.HandleFunc("GET /api/v1/artwork/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if stored.Add(1) == 1 {
+			fail(w, 429, "this plugin is calling too often; try again in a minute")
+			return
+		}
+		_, _ = w.Write([]byte("JPEG"))
+	})
+	c, sl := newTest(t, mux)
+	t0 := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	now := t0
+	c.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	_, _, err := c.Artwork(ctx, "/api/v1/artwork/tmdb/w500/a.jpg")
+	if !errors.Is(err, core.ErrRateLimited) || core.RetryAfter(err) != time.Minute || tmdb.Load() != 1 {
+		t.Fatalf("err %v wait %v calls %d", err, core.RetryAfter(err), tmdb.Load())
+	}
+	now = t0.Add(20 * time.Second)
+	_, _, err = c.Thumbnail(ctx, "/api/v1/artwork/tmdb/w342/b.jpg")
+	if !errors.Is(err, core.ErrRateLimited) || core.RetryAfter(err) != 40*time.Second || tmdb.Load() != 1 {
+		t.Fatalf("held: err %v wait %v calls %d", err, core.RetryAfter(err), tmdb.Load())
+	}
+	if data, _, err := c.Artwork(ctx, "/api/v1/artwork/p1.jpg"); err != nil || string(data) != "JPEG" || stored.Load() != 2 {
+		t.Fatalf("stored picture: %q %v calls %d", data, err, stored.Load())
+	}
+	if got := sl.all(); len(got) != 1 || got[0] != 5*time.Second {
+		t.Errorf("the plugin limit is retried with the usual backoff, waits %v", got)
+	}
+	now = t0.Add(time.Minute)
+	if _, _, err := c.Artwork(ctx, "/api/v1/artwork/tmdb/w500/a.jpg"); !errors.Is(err, core.ErrRateLimited) || tmdb.Load() != 2 {
+		t.Fatalf("after the wait: %v calls %d", err, tmdb.Load())
+	}
+	// A call that is retried and finally gives up carries no wait.
+	if core.RetryAfter(errors.New("x")) != 0 {
+		t.Error("RetryAfter of a plain error")
 	}
 }
 

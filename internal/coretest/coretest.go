@@ -446,6 +446,7 @@ type FakeHolyArrs struct {
 	UsersVal    []core.User
 	LinkCode    string
 	LinkExpires time.Time
+	LinkPath    string // NewLinkCode's Path
 	// LinksVal is what Links returns; RemoveLink takes the user's entry out.
 	LinksVal    []core.RemoteLink
 	Recent      []core.Title    // RecentlyAdded, cut to limit
@@ -457,6 +458,7 @@ type FakeHolyArrs struct {
 	PeopleVal   []core.PersonWatch
 	WatchedVal  []core.WatchedTitle // RecentlyWatched, cut to limit
 	UpcomingVal []core.CalendarItem
+	LeavingVal  []core.LeavingTitle // LeavingSoon
 	// AskedByVal is what AskedBy returns, cut down to the ids asked about.
 	AskedByVal map[core.TitleID][]core.UserID
 	SearchVal  []core.SearchResult
@@ -500,13 +502,13 @@ func (h *FakeHolyArrs) Users(ctx context.Context) ([]core.User, error) {
 	return append([]core.User(nil), h.UsersVal...), nil
 }
 
-func (h *FakeHolyArrs) NewLinkCode(ctx context.Context, external string) (string, time.Time, error) {
+func (h *FakeHolyArrs) NewLinkCode(ctx context.Context, external string) (core.LinkCode, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err := h.record("NewLinkCode", external); err != nil {
-		return "", time.Time{}, err
+		return core.LinkCode{}, err
 	}
-	return h.LinkCode, h.LinkExpires, nil
+	return core.LinkCode{Code: h.LinkCode, Expires: h.LinkExpires, Path: h.LinkPath}, nil
 }
 
 func (h *FakeHolyArrs) Links(ctx context.Context) ([]core.RemoteLink, error) {
@@ -641,6 +643,16 @@ func (h *FakeHolyArrs) Upcoming(ctx context.Context, days int) ([]core.CalendarI
 		return nil, err
 	}
 	return append([]core.CalendarItem(nil), h.UpcomingVal...), nil
+}
+
+// LeavingSoon returns LeavingVal.
+func (h *FakeHolyArrs) LeavingSoon(ctx context.Context) ([]core.LeavingTitle, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.record("LeavingSoon"); err != nil {
+		return nil, err
+	}
+	return append([]core.LeavingTitle{}, h.LeavingVal...), nil
 }
 
 func (h *FakeHolyArrs) AskedBy(ctx context.Context, ids []core.TitleID) (map[core.TitleID][]core.UserID, error) {

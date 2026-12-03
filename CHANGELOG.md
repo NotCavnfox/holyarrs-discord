@@ -26,6 +26,20 @@ All notable changes to this plugin are listed here. The format follows
   decision. A burst becomes one summary, and the same alert is not repeated within 6 hours. This
   adds six events, so after the update HolyArrs holds the plugin until the owner approves it on
   the Plugins page. ([#32](https://github.com/NotCavnfox/holyarrs-discord/issues/32))
+- `/link` button: with the new HolyArrs address setting filled in, the `/link` reply has a
+  **Link in HolyArrs** button that opens My account with the code filled in. The code is still
+  shown for typing. Needs HolyArrs 1.3.18; an older HolyArrs gets the code alone. Linking from
+  My account with Discord sign-in still needs HolyArrs changes.
+  ([#6](https://github.com/NotCavnfox/holyarrs-discord/issues/6))
+- Leaving soon tile: a fifth dashboard tile with up to 10 titles that HolyArrs's clean-up rules
+  will remove, soonest first, with when each goes. It says "Nothing is leaving soon." when the
+  list is empty. Needs HolyArrs 1.3.18; on an older HolyArrs the tile is not made. The self-check
+  has a new `leaving_soon` line.
+- Posters for Coming up (and Recently added) titles that HolyArrs has not stored but knows from
+  TMDB: the bot reads them through HolyArrs, which fetches and keeps them. The bot still calls no
+  other host. When HolyArrs asks it to wait, that cell shows the title's name and the poster is
+  tried again on the next refreshes. Posters from other sites (TVmaze) still show the name.
+  ([#11](https://github.com/NotCavnfox/holyarrs-discord/issues/11))
 
 ### Changed
 
@@ -34,8 +48,15 @@ All notable changes to this plugin are listed here. The format follows
   update. A poster over 5 MB or 8 megapixels still uses the small copy.
   ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
 - The `drew tile` log line says `small` for posters drawn from the small copy.
+- Over the weekly request limit, the reply says when the member can ask again, as HolyArrs tells
+  it. The bot then answers that member's requests of the same kind itself for up to an hour
+  instead of asking HolyArrs each time. ([#7](https://github.com/NotCavnfox/holyarrs-discord/issues/7))
 - Coming up: episodes of one show out on the same day share one cell and one line
   (`S02E01–E08`), so a season released at once no longer fills the whole grid.
+- Coming up: an episode with no air time now shows as a date and stays until its day is over,
+  like a movie, and a release with a real time at midnight UTC shows that time. The bot reads
+  HolyArrs's own "has a time" flag; a HolyArrs that does not send it gets the old guess (movies and
+  albums are days, episodes keep their time).
 
 ### Fixed
 
