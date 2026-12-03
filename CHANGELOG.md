@@ -34,6 +34,12 @@ All notable changes to this plugin are listed here. The format follows
   ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
 - The `drew tile` log line says `small` for posters drawn from the small copy.
 
+### Fixed
+
+- A new episode of a show that was already in the library is no longer posted as a new title.
+  On its first start after the update the bot notes every title in the library once, and it no
+  longer forgets which titles it posted when many "available" messages go out.
+
 ## [1.0.1] - 2026-11-29
 
 ### Changed

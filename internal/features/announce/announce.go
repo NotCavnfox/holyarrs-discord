@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,8 +29,17 @@ const (
 	colorNew = 0x57F287
 )
 
+// announcedDoc is the saved state. Keys holds the ready-DM keys, the newest
+// maxKeys. Added holds every title that was posted or was already in the
+// library when the set was first filled; it is never trimmed, because a
+// title that dropped out would be posted as new again on its next import
+// (every episode of a show is an import). Seeded says the library was read
+// into Added once: a file without it (a fresh install, or one written before
+// Added existed) gets that read on the next start.
 type announcedDoc struct {
-	Keys []string `json:"keys"`
+	Keys   []string       `json:"keys"`
+	Added  []core.TitleID `json:"added,omitempty"`
+	Seeded bool           `json:"seeded,omitempty"`
 }
 
 // Feature is the announcer. The receive goroutine only moves events from the
@@ -42,6 +53,8 @@ type Feature struct {
 	loaded     bool
 	keys       []string
 	seen       map[string]bool
+	added      map[core.TitleID]bool // posted, or in the library before the first run
+	seeded     bool                  // added holds the library as it was on the first run
 	pending    []core.TitleID
 	pendingSet map[core.TitleID]bool
 
@@ -64,7 +77,7 @@ func New(d core.Deps) *Feature {
 	}
 	f := &Feature{
 		d: d, window: defaultWindow, batchMax: defaultBatchMax,
-		seen: map[string]bool{}, pendingSet: map[core.TitleID]bool{},
+		seen: map[string]bool{}, added: map[core.TitleID]bool{}, pendingSet: map[core.TitleID]bool{},
 		wake: make(chan struct{}, 1),
 	}
 	if d.Cfg.EnableAnnounce && d.Events != nil {
@@ -92,6 +105,11 @@ func (f *Feature) Run(ctx context.Context) error {
 		f.receive(ctx)
 	}()
 	defer func() { <-received }()
+	// Note the library before the first event is handled, so a title that
+	// joins from now on is still new. On failure flush tries again.
+	if f.d.Cfg.AnnounceChannel != "" {
+		f.seed(ctx)
+	}
 	f.signal() // events queued before a restart
 
 	var timer *time.Timer
@@ -229,12 +247,30 @@ func (f *Feature) load() {
 		return
 	}
 	for _, k := range doc.Keys {
+		// Files from before Added existed kept posted titles here, as
+		// "added:<id>" next to the ready keys; they move to the set.
+		if rest, ok := strings.CutPrefix(k, "added:"); ok {
+			if id, err := strconv.ParseInt(rest, 10, 64); err == nil && id > 0 {
+				f.added[core.TitleID(id)] = true
+			}
+			continue
+		}
 		f.mark(k)
 	}
+	for _, id := range doc.Added {
+		f.added[id] = true
+	}
+	f.seeded = doc.Seeded
 }
 
 func (f *Feature) save() {
-	if err := f.d.Store.Save(storeDoc, announcedDoc{Keys: f.keys}); err != nil {
+	added := make([]core.TitleID, 0, len(f.added))
+	for id := range f.added {
+		added = append(added, id)
+	}
+	slices.Sort(added)
+	doc := announcedDoc{Keys: f.keys, Added: added, Seeded: f.seeded}
+	if err := f.d.Store.Save(storeDoc, doc); err != nil {
 		f.d.Log.Warn("announce: save", "err", err)
 	}
 }
@@ -254,10 +290,31 @@ func (f *Feature) mark(key string) {
 	}
 }
 
-func addedKey(id core.TitleID) string { return fmt.Sprintf("added:%d", id) }
+// seed puts every title that is in the library now into the added set, once
+// per install. Without it the next import of a title that was there before
+// the bot (a new episode of an ongoing show) would be posted as new. It
+// reports whether the set is seeded.
+func (f *Feature) seed(ctx context.Context) bool {
+	f.load()
+	if f.seeded {
+		return true
+	}
+	refs, err := f.d.HA.LibraryTitles(ctx)
+	if err != nil {
+		f.d.Log.Warn("announce: library list", "err", err)
+		return false
+	}
+	for _, r := range refs {
+		f.added[r.ID] = true
+	}
+	f.seeded = true
+	f.save()
+	f.d.Log.Info("announce: noted the titles already in the library", "titles", len(refs))
+	return true
+}
 
 func (f *Feature) queue(id core.TitleID) bool {
-	if f.d.Cfg.AnnounceChannel == "" || id == 0 || f.seen[addedKey(id)] || f.pendingSet[id] {
+	if f.d.Cfg.AnnounceChannel == "" || id == 0 || f.added[id] || f.pendingSet[id] {
 		return false
 	}
 	f.pendingSet[id] = true
@@ -274,8 +331,17 @@ func (f *Feature) flush(ctx context.Context) {
 	if len(ids) == 0 {
 		return
 	}
+	if !f.seed(ctx) {
+		// Without the library's list a new episode of an old show looks
+		// like a new title, so nothing is posted.
+		f.d.Log.Warn("announce: not posting until the library can be read", "titles", len(ids))
+		return
+	}
 	titles := make([]core.Title, 0, len(ids))
 	for _, id := range ids {
+		if f.added[id] {
+			continue // already in the library when it was first read
+		}
 		t, err := f.d.HA.Title(ctx, id)
 		if err != nil {
 			f.d.Log.Warn("announce: title lookup", "title", int64(id), "err", err)
@@ -299,7 +365,7 @@ func (f *Feature) flush(ctx context.Context) {
 			return
 		}
 		for _, t := range titles {
-			f.mark(addedKey(t.ID))
+			f.added[t.ID] = true
 		}
 		f.save()
 		return
@@ -310,7 +376,7 @@ func (f *Feature) flush(ctx context.Context) {
 			f.d.Log.Warn("announce: post title", "title", int64(t.ID), "err", err)
 			continue
 		}
-		f.mark(addedKey(t.ID))
+		f.added[t.ID] = true
 		posted = true
 	}
 	if posted {

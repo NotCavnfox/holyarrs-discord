@@ -324,12 +324,12 @@ func TestDedupeListIsBounded(t *testing.T) {
 	r := newRig(onCfg())
 	f := New(r.deps)
 	for i := 0; i < maxKeys+50; i++ {
-		f.mark(fmt.Sprintf("added:%d", i))
+		f.mark(readyKey(core.TitleID(i), "d1"))
 	}
 	if len(f.keys) != maxKeys || len(f.seen) != maxKeys {
 		t.Fatalf("keys=%d seen=%d", len(f.keys), len(f.seen))
 	}
-	if f.seen["added:0"] || !f.seen[fmt.Sprintf("added:%d", maxKeys+49)] {
+	if f.seen[readyKey(0, "d1")] || !f.seen[readyKey(maxKeys+49, "d1")] {
 		t.Fatal("oldest keys should be dropped first")
 	}
 }
@@ -467,12 +467,12 @@ func TestBurstIsAbsorbedWhileHolyArrsIsSlow(t *testing.T) {
 	f.load()
 	missing := 0
 	for i := 1; i <= n; i++ {
-		if !f.seen[addedKey(core.TitleID(i))] && i > n-maxKeys {
+		if !f.added[core.TitleID(i)] {
 			missing++
 		}
 	}
 	if missing != 0 {
-		t.Fatalf("%d of the newest %d titles were never announced (lines seen: %d)", missing, maxKeys, total)
+		t.Fatalf("%d of %d titles were never announced (lines seen: %d)", missing, n, total)
 	}
 	if got := ev.names(); len(got) != 1 {
 		t.Fatalf("Run subscribed again: %v", got)
@@ -553,7 +553,7 @@ func TestNothingIsSaidBeforeAFileExists(t *testing.T) {
 	if len(sends) != 0 || len(dms) != 0 {
 		t.Fatalf("before a file exists: %d posts, %d DMs", len(sends), len(dms))
 	}
-	if f.seen[addedKey(7)] || f.seen[readyKey(7, "d1")] {
+	if f.added[7] || f.seen[readyKey(7, "d1")] {
 		t.Fatal("the title was marked as announced or told before it had a file")
 	}
 
@@ -583,5 +583,126 @@ func TestNothingIsSaidBeforeAFileExists(t *testing.T) {
 	f.handle(ctx, core.Event{Type: core.EventRequestAvailable, TitleID: 7})
 	if sends, _, dms, _, _ := r.dc.snap(); len(sends) != 1 || len(dms) != 1 {
 		t.Fatalf("after a second import: %d posts, %d DMs", len(sends), len(dms))
+	}
+}
+
+func imported(id int) core.Event {
+	return core.Event{Type: core.EventTitleImported, TitleID: core.TitleID(id)}
+}
+
+// On a fresh install every title already in the library is noted before
+// anything is posted, so the next episode of an ongoing show is not posted
+// as a new title. A title that joins later is still posted, and the library
+// is read only once, not on every start.
+func TestTitlesAlreadyInTheLibraryAreNotNew(t *testing.T) {
+	r := newRig(onCfg())
+	addTitles(r, 3)
+	r.ha.library = []core.TitleRef{{ID: 1, Kind: core.KindShow}, {ID: 2, Kind: core.KindMovie}}
+	f := New(r.deps)
+	f.window = time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- f.Run(ctx) }()
+	r.ev.ch <- imported(1) // a new episode of a show that was already there
+	r.ev.ch <- imported(3) // a title that joined after the install
+	if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) >= 1 && len(r.ev.ch) == 0 }) {
+		t.Fatal("nothing posted")
+	}
+	time.Sleep(5 * time.Millisecond)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	sends, _, _, _, _ := r.dc.snap()
+	if len(sends) != 1 || sends[0].Msg.Embeds[0].Title != `Title \*3\* (2003)` {
+		t.Fatalf("posts = %+v", sends)
+	}
+
+	// After a restart the saved set is used: no second library read, and
+	// neither the old show nor the posted title goes out again.
+	g := New(r.deps)
+	g.load()
+	for _, id := range []int{1, 2, 3} {
+		if g.handle(context.Background(), imported(id)) {
+			t.Errorf("title %d queued again after a restart", id)
+		}
+	}
+	g.flush(context.Background())
+	if n := r.ha.count("library"); n != 1 {
+		t.Fatalf("library read %d times, want 1", n)
+	}
+}
+
+// Many ready DMs must not push a posted title out of what the announcer
+// remembers: the posted set is never trimmed.
+func TestPostedTitlesAreNeverForgotten(t *testing.T) {
+	r := newRig(onCfg())
+	addTitles(r, 1)
+	f := New(r.deps)
+	ctx := context.Background()
+	f.handle(ctx, added(1))
+	f.flush(ctx)
+	for i := 0; i < maxKeys*2; i++ {
+		f.mark(readyKey(core.TitleID(1000+i), "d1"))
+	}
+	f.save()
+	g := New(r.deps)
+	if g.handle(ctx, imported(1)) {
+		t.Fatal("a posted title was forgotten after many ready DMs")
+	}
+	if s, _, _, _, _ := r.dc.snap(); len(s) != 1 {
+		t.Fatalf("posts = %d", len(s))
+	}
+}
+
+// A dedupe file from before the posted set existed keeps its ready keys, its
+// added keys move into the set, and the library is read once to fill it.
+func TestOldDedupeFileIsMigrated(t *testing.T) {
+	r := newRig(onCfg())
+	addTitles(r, 5)
+	r.ha.library = []core.TitleRef{{ID: 3}, {ID: 4}}
+	_ = r.store.Save(storeDoc, map[string]any{"keys": []string{"added:2", "ready:3:d1", "added:5"}})
+	f := New(r.deps)
+	ctx := context.Background()
+	for _, id := range []int{1, 2, 3, 4, 5} {
+		f.handle(ctx, imported(id))
+	}
+	f.flush(ctx)
+	sends, _, _, _, _ := r.dc.snap()
+	if len(sends) != 1 || sends[0].Msg.Embeds[0].Title != `Title \*1\* (2001)` {
+		t.Fatalf("posts = %+v", sends)
+	}
+	var doc announcedDoc
+	_ = r.store.Load(storeDoc, &doc)
+	if strings.Join(doc.Keys, " ") != "ready:3:d1" || !doc.Seeded || fmt.Sprint(doc.Added) != "[1 2 3 4 5]" {
+		t.Fatalf("saved = %+v", doc)
+	}
+	if !f.seen[readyKey(3, "d1")] {
+		t.Fatal("ready key lost in the migration")
+	}
+}
+
+// While the library cannot be read, nothing is posted: an old show's new
+// episode cannot be told apart from a new title.
+func TestNoPostsUntilTheLibraryIsRead(t *testing.T) {
+	r := newRig(onCfg())
+	addTitles(r, 2)
+	r.ha.library = []core.TitleRef{{ID: 1}}
+	r.ha.libraryErr = fmt.Errorf("busy: %w", core.ErrRateLimited)
+	f := New(r.deps)
+	ctx := context.Background()
+	f.handle(ctx, imported(1))
+	f.flush(ctx)
+	if s, _, _, _, _ := r.dc.snap(); len(s) != 0 {
+		t.Fatalf("posted before the library was read: %+v", s)
+	}
+	r.ha.mu.Lock()
+	r.ha.libraryErr = nil
+	r.ha.mu.Unlock()
+	f.handle(ctx, imported(2))
+	f.flush(ctx)
+	sends, _, _, _, _ := r.dc.snap()
+	if len(sends) != 1 || sends[0].Msg.Embeds[0].Title != `Title \*2\* (2002)` {
+		t.Fatalf("posts = %+v", sends)
 	}
 }
