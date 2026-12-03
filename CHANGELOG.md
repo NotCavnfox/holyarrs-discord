@@ -42,6 +42,8 @@ All notable changes to this plugin are listed here. The format follows
 - A burst of request events (for example the ones HolyArrs replays after a restart) could fill
   the bot's event queue while it waited on HolyArrs, and other events were then dropped. The
   requests feature now takes events at once and works through them in order.
+- A new-title post or an "available" message that failed because HolyArrs or Discord was busy
+  was lost. It is now tried again a minute later, up to 3 times. Only what failed is sent again.
 
 ## [1.0.1] - 2026-11-29
 

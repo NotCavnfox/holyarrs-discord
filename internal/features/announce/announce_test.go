@@ -156,11 +156,11 @@ func TestFailedPostIsNotMarked(t *testing.T) {
 	f.handle(ctx, added(1))
 	f.handle(ctx, added(99)) // unknown title: skipped
 	f.flush(ctx)
-	r.dc.mu.Lock()
-	r.dc.sendErr = nil
-	r.dc.mu.Unlock()
-	if !f.handle(ctx, added(1)) {
-		t.Fatal("a failed post should be retryable")
+	if f.added[1] {
+		t.Fatal("a failed post was marked as posted")
+	}
+	if !f.pendingSet[1] || f.pendingSet[99] {
+		t.Fatalf("pending after the flush = %v, want the failed post only", f.pending)
 	}
 }
 
@@ -704,5 +704,236 @@ func TestNoPostsUntilTheLibraryIsRead(t *testing.T) {
 	sends, _, _, _, _ := r.dc.snap()
 	if len(sends) != 1 || sends[0].Msg.Embeds[0].Title != `Title \*2\* (2002)` {
 		t.Fatalf("posts = %+v", sends)
+	}
+}
+
+// flakyHA fails the first Title and AskedBy calls, the way a busy HolyArrs
+// answers 429.
+type flakyHA struct {
+	*fakeHA
+	titleFails, askedFails atomic.Int32
+}
+
+func (h *flakyHA) Title(ctx context.Context, id core.TitleID) (core.Title, error) {
+	if h.titleFails.Add(-1) >= 0 {
+		return core.Title{}, fmt.Errorf("busy: %w", core.ErrRateLimited)
+	}
+	return h.fakeHA.Title(ctx, id)
+}
+
+func (h *flakyHA) AskedBy(ctx context.Context, ids []core.TitleID) (map[core.TitleID][]core.UserID, error) {
+	if h.askedFails.Add(-1) >= 0 {
+		return nil, fmt.Errorf("busy: %w", core.ErrRateLimited)
+	}
+	return h.fakeHA.AskedBy(ctx, ids)
+}
+
+// flakyDC fails the Send calls numbered in failSends (1-based) and the first
+// dmFails[user] DMs to each user, like Discord answering 5xx. Every attempt
+// is counted.
+type flakyDC struct {
+	*fakeDC
+	mu        sync.Mutex
+	sendCalls int
+	failSends map[int]bool
+	failAll   bool
+	dmCalls   map[string]int
+	dmFails   map[string]int
+}
+
+func newFlakyDC(dc *fakeDC) *flakyDC {
+	return &flakyDC{fakeDC: dc, failSends: map[int]bool{}, dmCalls: map[string]int{}, dmFails: map[string]int{}}
+}
+
+func (d *flakyDC) Send(ctx context.Context, ch string, m core.Message) (string, error) {
+	d.mu.Lock()
+	d.sendCalls++
+	fail := d.failAll || d.failSends[d.sendCalls]
+	d.mu.Unlock()
+	if fail {
+		return "", errors.New("discord: 502")
+	}
+	return d.fakeDC.Send(ctx, ch, m)
+}
+
+func (d *flakyDC) DM(ctx context.Context, user string, m core.Message) error {
+	d.mu.Lock()
+	d.dmCalls[user]++
+	fail := d.dmFails[user] > 0
+	if fail {
+		d.dmFails[user]--
+	}
+	d.mu.Unlock()
+	if fail {
+		return errors.New("discord: 503")
+	}
+	return d.fakeDC.DM(ctx, user, m)
+}
+
+func (d *flakyDC) calls() (sends int, dms map[string]int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := map[string]int{}
+	for k, v := range d.dmCalls {
+		out[k] = v
+	}
+	return d.sendCalls, out
+}
+
+// A post that failed is tried again on the next flush; the posts that went
+// out are not sent again.
+func TestFailedPostsAreRetried(t *testing.T) {
+	r := newRig(onCfg())
+	addTitles(r, 3)
+	dc := newFlakyDC(r.dc)
+	dc.failSends[2] = true // the second post: title 3, since title 1 is not posted yet
+	r.deps.DC = dc
+	ha := &flakyHA{fakeHA: r.ha}
+	ha.titleFails.Store(1) // the first title's lookup
+	r.deps.HA = ha
+	f := New(r.deps)
+	ctx := context.Background()
+	for i := 1; i <= 3; i++ {
+		f.handle(ctx, added(i))
+	}
+	f.flush(ctx)
+	if sends, _, _, _, _ := r.dc.snap(); len(sends) != 1 || sends[0].Msg.Embeds[0].Title != `Title \*2\* (2002)` {
+		t.Fatalf("first flush posts = %+v", sends)
+	}
+	f.flush(ctx)
+	sends, _, _, _, _ := r.dc.snap()
+	var got []string
+	for _, m := range sends {
+		got = append(got, m.Msg.Embeds[0].Title)
+	}
+	if strings.Join(got, "|") != `Title \*2\* (2002)|Title \*1\* (2001)|Title \*3\* (2003)` {
+		t.Fatalf("posts = %v", got)
+	}
+	f.flush(ctx)
+	if n, _ := dc.calls(); n != 4 || len(f.pending) != 0 || len(f.tries) != 0 {
+		t.Fatalf("send attempts = %d, pending = %v, tries = %v", n, f.pending, f.tries)
+	}
+}
+
+// A post that keeps failing is given up after maxTries flushes; so is a
+// summary. A title HolyArrs no longer has is not retried at all.
+func TestRetriesAreCapped(t *testing.T) {
+	for _, n := range []int{1, defaultBatchMax + 1} {
+		r := newRig(onCfg())
+		addTitles(r, n)
+		dc := newFlakyDC(r.dc)
+		dc.failAll = true
+		r.deps.DC = dc
+		f := New(r.deps)
+		ctx := context.Background()
+		for i := 1; i <= n; i++ {
+			f.handle(ctx, added(i))
+		}
+		f.handle(ctx, added(99)) // not in the library: no retry
+		for i := 0; i < maxTries+2; i++ {
+			f.flush(ctx)
+		}
+		// One post, or one summary, per flush.
+		if sends, _ := dc.calls(); sends != maxTries {
+			t.Fatalf("n=%d: send attempts = %d, want %d", n, sends, maxTries)
+		}
+		if len(f.pending) != 0 || len(f.tries) != 0 {
+			t.Fatalf("n=%d: pending = %v, tries = %v", n, f.pending, f.tries)
+		}
+		if got := r.ha.count("title"); got != maxTries*n+1 {
+			t.Fatalf("n=%d: title lookups = %d, want %d", n, got, maxTries*n+1)
+		}
+	}
+}
+
+// Run tries a failed post again one window later without a new event.
+func TestRunRetriesAFailedPost(t *testing.T) {
+	r := newRig(onCfg())
+	addTitles(r, 1)
+	dc := newFlakyDC(r.dc)
+	dc.failSends[1] = true
+	r.deps.DC = dc
+	f := New(r.deps)
+	f.window = time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- f.Run(ctx) }()
+	r.ev.ch <- added(1)
+	if !waitFor(func() bool { s, _, _, _, _ := r.dc.snap(); return len(s) == 1 }) {
+		t.Fatal("the failed post was never retried")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := dc.calls(); n != 2 {
+		t.Fatalf("send attempts = %d, want 2", n)
+	}
+}
+
+// A ready DM that failed (HolyArrs busy, Discord down) is tried again on
+// the next flush, for the members not told yet only, at most maxTries times.
+func TestFailedReadyDMsAreRetried(t *testing.T) {
+	r := newRig(core.Config{EnableAnnounce: true})
+	r.ha.titles[7] = core.Title{ID: 7, Name: "Dune", Year: 2024}
+	r.ha.askedBy = map[core.TitleID][]core.UserID{7: {"u1", "u2", "u3"}}
+	_ = r.links.Put(core.Link{DiscordID: "d1", UserID: "u1"})
+	_ = r.links.Put(core.Link{DiscordID: "d2", UserID: "u2"})
+	_ = r.links.Put(core.Link{DiscordID: "d3", UserID: "u3"})
+	ha := &flakyHA{fakeHA: r.ha}
+	ha.askedFails.Store(1)
+	r.deps.HA = ha
+	dc := newFlakyDC(r.dc)
+	dc.dmFails["d2"] = 1   // fails once, then works
+	dc.dmFails["d3"] = 100 // never works
+	r.deps.DC = dc
+	f := New(r.deps)
+	ctx := context.Background()
+
+	f.handle(ctx, core.Event{Type: core.EventRequestAvailable, TitleID: 7})
+	if _, _, dms, _, _ := r.dc.snap(); len(dms) != 0 || len(f.readyRetry) != 1 {
+		t.Fatalf("after a failed lookup: dms = %+v, waiting = %+v", dms, f.readyRetry)
+	}
+	for i := 0; i < maxTries+2; i++ {
+		f.retryReady(ctx)
+	}
+	_, _, dms, _, _ := r.dc.snap()
+	var got []string
+	for _, d := range dms {
+		got = append(got, d.Channel)
+	}
+	if strings.Join(got, ",") != "d1,d2" {
+		t.Fatalf("dms to %v, want d1 then d2 once each", got)
+	}
+	if _, calls := dc.calls(); calls["d1"] != 1 || calls["d2"] != 2 || calls["d3"] != maxTries-1 {
+		// The first try failed at the lookup, before any DM.
+		t.Fatalf("dm attempts = %v", calls)
+	}
+	if len(f.readyRetry) != 0 {
+		t.Fatalf("still waiting: %+v", f.readyRetry)
+	}
+}
+
+// Run tries a failed ready DM again one window later without a new event.
+func TestRunRetriesAFailedReadyDM(t *testing.T) {
+	r := newRig(core.Config{EnableAnnounce: true})
+	r.ha.titles[7] = core.Title{ID: 7, Name: "Dune"}
+	r.ha.askedBy = map[core.TitleID][]core.UserID{7: {"u1"}}
+	_ = r.links.Put(core.Link{DiscordID: "d1", UserID: "u1"})
+	dc := newFlakyDC(r.dc)
+	dc.dmFails["d1"] = 1
+	r.deps.DC = dc
+	f := New(r.deps)
+	f.window = time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- f.Run(ctx) }()
+	r.ev.ch <- core.Event{Type: core.EventRequestAvailable, TitleID: 7}
+	if !waitFor(func() bool { _, _, d, _, _ := r.dc.snap(); return len(d) == 1 }) {
+		t.Fatal("the failed DM was never retried")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
