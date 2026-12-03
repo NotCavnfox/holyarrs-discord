@@ -191,7 +191,7 @@ func fill(b *Bus) {
 
 func TestBusDefaults(t *testing.T) {
 	b := NewBus(nil)
-	if SubscriberBuffer != 256 || DefaultPublishWait != 2*time.Second || b.PublishWait != DefaultPublishWait {
+	if SubscriberBuffer != 2048 || DefaultPublishWait != 2*time.Second || b.PublishWait != DefaultPublishWait {
 		t.Fatalf("buffer %d, wait %v / %v", SubscriberBuffer, DefaultPublishWait, b.PublishWait)
 	}
 }
@@ -532,7 +532,7 @@ func TestBackoff(t *testing.T) {
 	}
 	d := DefaultTiming()
 	if (Timing{}).withDefaults() != d || d.MinBackoff != time.Second || d.MaxBackoff != 2*time.Minute ||
-		d.HealthyAfter != 5*time.Minute || d.ShutdownWait != 10*time.Second {
+		d.HealthyAfter != 5*time.Minute || d.ShutdownWait != 2*time.Second {
 		t.Fatalf("defaults = %+v", d)
 	}
 }

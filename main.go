@@ -69,7 +69,16 @@ func run(log *slog.Logger) error {
 	}
 	book, err := links.New(st)
 	if err != nil {
-		return err
+		// The links come back from HolyArrs on the first reconcile, so a
+		// broken file must not keep the plugin from starting. Privacy and
+		// alert choices are lost; the old file stays as links.json.bad.
+		log.Error("links file cannot be read; set aside as links.json.bad, links are rebuilt from HolyArrs", "err", err)
+		if err := st.SetAside(links.Document); err != nil {
+			return err
+		}
+		if book, err = links.New(st); err != nil {
+			return err
+		}
 	}
 	dc, err := discordgw.New(cfg.BotToken, cfg.GuildID, cfg.AdminRoleID, log)
 	if err != nil {

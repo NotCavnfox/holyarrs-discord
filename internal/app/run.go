@@ -16,7 +16,7 @@ type Timing struct {
 	MinBackoff   time.Duration // first restart delay (1s)
 	MaxBackoff   time.Duration // cap for the doubling delay (2m)
 	HealthyAfter time.Duration // a run this long resets the delay (5m)
-	ShutdownWait time.Duration // how long to wait for features on shutdown (10s)
+	ShutdownWait time.Duration // how long to wait for features on shutdown (2s)
 }
 
 // DefaultTiming is what Run uses.
@@ -25,7 +25,10 @@ func DefaultTiming() Timing {
 		MinBackoff:   time.Second,
 		MaxBackoff:   2 * time.Minute,
 		HealthyAfter: 5 * time.Minute,
-		ShutdownWait: 10 * time.Second,
+		// HolyArrs sends SIGTERM and kills the plugin 5 s later. Features,
+		// then running interactions (up to 2 s) and the state save all have
+		// to fit in that.
+		ShutdownWait: 2 * time.Second,
 	}
 }
 
@@ -172,7 +175,7 @@ func pumpEvents(ctx context.Context, ha core.HolyArrs, bus *Bus, log *slog.Logge
 	bo := newBackoff(timing)
 	for ctx.Err() == nil {
 		start := time.Now()
-		err := pumpOnce(ctx, ha, bus)
+		err := pumpOnce(ctx, ha, bus, log)
 		if ctx.Err() != nil {
 			return
 		}
@@ -191,7 +194,7 @@ func pumpEvents(ctx context.Context, ha core.HolyArrs, bus *Bus, log *slog.Logge
 	}
 }
 
-func pumpOnce(ctx context.Context, ha core.HolyArrs, bus *Bus) (err error) {
+func pumpOnce(ctx context.Context, ha core.HolyArrs, bus *Bus, log *slog.Logger) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("panic in event stream: %v", r)
@@ -211,6 +214,11 @@ func pumpOnce(ctx context.Context, ha core.HolyArrs, bus *Bus) (err error) {
 		case e, ok := <-ch:
 			if !ok {
 				return nil
+			}
+			if e.Type == core.EventOther && e.WireType == "missed" {
+				// HolyArrs keeps at most 1000 events for a stopped plugin and
+				// sends this notice when it had to drop older ones.
+				log.Warn("HolyArrs dropped events while the plugin was stopped; some posts and messages were missed")
 			}
 			bus.Publish(e)
 		}
