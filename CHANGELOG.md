@@ -12,10 +12,11 @@ All notable changes to this plugin are listed here. The format follows
   `kind:movie` or `kind:show` narrows it. Only titles that have files are picked.
   ([#2](https://github.com/NotCavnfox/holyarrs-discord/issues/2))
 - `/leaderboard`: the top watchers of this week or of all time (`period:all`), shown only to you,
-  with your own place. Names appear only for members who opted in with
+  with your own plays. Names appear only for members who opted in with
   `/privacy show_watching:on`. ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
 - Weekly recap: a post in the announcements channel with the week's new titles and top watchers.
-  Two new settings choose the day (Sunday, or Off) and the hour in UTC (18).
+  Two new settings choose the day (Sunday, or Off) and the hour in UTC (18). A recap that cannot
+  go out within a day of its time, for example because the plugin was off, is skipped.
   ([#1](https://github.com/NotCavnfox/holyarrs-discord/issues/1))
 - `/status` also lists requests made in the HolyArrs web app, from the moment they are approved.
   A web-app request that is still waiting for approval, or was declined, cannot be seen by a
@@ -33,9 +34,17 @@ All notable changes to this plugin are listed here. The format follows
   update. A poster over 5 MB or 8 megapixels still uses the small copy.
   ([#10](https://github.com/NotCavnfox/holyarrs-discord/issues/10))
 - The `drew tile` log line says `small` for posters drawn from the small copy.
+- Coming up: episodes of one show out on the same day share one cell and one line
+  (`S02E01–E08`), so a season released at once no longer fills the whole grid.
 
 ### Fixed
 
+- After the Home card failed to update and the number of linked members went back to what the
+  card showed, the bot woke about a thousand times a second until the number changed again or
+  the plugin was restarted.
+- Coming up dropped a movie or album on the morning of its release day in America, and showed its
+  date as a time ("in 5 hours"). A release with no time now shows as a date and stays until the
+  day is over.
 - Events that HolyArrs replays after a restart (up to 1000) are no longer dropped while Discord
   is still connecting. Each feature now holds 2048 instead of 256.
 - A command that is running when the plugin stops still gets its reply, and a stop during a slow

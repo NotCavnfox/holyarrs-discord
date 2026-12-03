@@ -78,6 +78,13 @@ func relTime(t time.Time) string {
 	return fmt.Sprintf("<t:%d:R>", t.Unix())
 }
 
+// dayTime shows a day, given as midnight UTC, as a date. Discord draws it in
+// the reader's own time zone, so it is drawn from noon UTC: the same day
+// from UTC-11 to UTC+11, where midnight would be the day before in America.
+func dayTime(day time.Time) string {
+	return fmt.Sprintf("<t:%d:D>", day.Add(12*time.Hour).Unix())
+}
+
 // joinLines joins whole lines with newlines while they fit in limit runes and
 // ends with "…" when some were left out.
 func joinLines(lines []string, limit int) string {

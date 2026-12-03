@@ -76,7 +76,9 @@ func TestLeaderboardAllTimeAndPrivacy(t *testing.T) {
 	f := newFun(r)
 
 	e := board(t, f, "1", "all")
-	want := "1\\. <@1> · 7 plays\nand 2 others\n\nYou are number 3 with 7 plays."
+	// The caller's line has no place: "number 3" under one named row would
+	// tell them that both unnamed people watched at least as much as they did.
+	want := "1\\. <@1> · 7 plays\nand 2 others\n\nYou have 7 plays."
 	if e.Title != "Leaderboard · all time" || e.Description != want {
 		t.Errorf("all time for an opted-in member:\n%q\n%q", e.Title, e.Description)
 	}
@@ -84,7 +86,7 @@ func TestLeaderboardAllTimeAndPrivacy(t *testing.T) {
 		t.Errorf("reply = %+v", rp)
 	}
 	// The member who did not opt in sees their own place, and no name.
-	if e := board(t, f, "2", "all"); !strings.HasSuffix(e.Description, "You are number 1 with 30 plays.") || strings.Contains(e.Description, "<@2>") {
+	if e := board(t, f, "2", "all"); !strings.HasSuffix(e.Description, "You have 30 plays.") || strings.Contains(e.Description, "<@2>") {
 		t.Errorf("for the member who did not opt in: %q", e.Description)
 	}
 	// A member with no link gets no line about themself.
@@ -116,7 +118,7 @@ func TestLeaderboardThisWeek(t *testing.T) {
 	// u2 watches 4, u1 one; a new person appears with a long history.
 	r.ha.people = []core.PersonWatch{person("u1", "one", 101), person("u2", "two", 9), person("u3", "three", 500)}
 	e := board(t, f, "2", "week")
-	want := "1\\. <@2> · 4 plays\n2\\. <@1> · 1 play\n\nYou are number 1 with 4 plays."
+	want := "1\\. <@2> · 4 plays\n2\\. <@1> · 1 play\n\nYou have 4 plays."
 	if e.Description != want || e.Footer != "Since" || !e.Time.Equal(start) {
 		t.Errorf("this week: %q footer %q time %v", e.Description, e.Footer, e.Time)
 	}
@@ -208,7 +210,7 @@ func TestWeeklyRecapOffOrEmpty(t *testing.T) {
 		r.ha.people = []core.PersonWatch{person("u1", "one", 1)}
 		f := newFun(r)
 		sample(t, f)
-		r.clock.Add(8 * 24 * time.Hour)
+		r.clock.Add(5 * 24 * time.Hour) // Monday noon: due, and within postGrace
 		r.ha.people = []core.PersonWatch{person("u1", "one", 9)}
 		sample(t, f)
 		if sends, _, _, _, _ := r.dc.snap(); len(sends) != 0 {
@@ -225,10 +227,42 @@ func TestWeeklyRecapOffOrEmpty(t *testing.T) {
 	r.ha.people = []core.PersonWatch{person("u1", "one", 1)}
 	f := newFun(r)
 	sample(t, f)
-	r.clock.Add(8 * 24 * time.Hour)
+	r.clock.Add(5 * 24 * time.Hour)
 	sample(t, f)
 	if sends, _, _, _, _ := r.dc.snap(); len(sends) != 0 {
 		t.Errorf("an empty recap was posted: %+v", sends)
+	}
+}
+
+// A plugin that was off for weeks does not post a recap at whatever hour it
+// comes back, covering all those weeks: a recap more than postGrace late is
+// skipped and a new week starts.
+func TestWeeklyRecapSkippedWhenLongOverdue(t *testing.T) {
+	r := newRig(recapCfg())
+	link(r, "1", true)
+	r.ha.people = []core.PersonWatch{person("u1", "one", 1)}
+	f := newFun(r)
+	sample(t, f) // Wednesday noon: the week starts
+
+	r.clock.Add(3 * 7 * 24 * time.Hour) // three weeks off
+	now := r.clock.Now()
+	r.ha.recent = []core.Title{{ID: 1, Name: "Dark", AddedAt: now.Add(-24 * time.Hour)}}
+	r.ha.people = []core.PersonWatch{person("u1", "one", 30)}
+	sample(t, f)
+	if sends, _, _, _, _ := r.dc.snap(); len(sends) != 0 {
+		t.Fatalf("an overdue recap was posted: %+v", sends)
+	}
+	var doc recapDoc
+	_ = r.store.Load(storeDoc, &doc)
+	if !doc.WeekStart.Equal(now) || doc.Base["u1"] != 30 {
+		t.Errorf("the week did not start again: %+v", doc)
+	}
+	// The next recap is the normal one, a full week on.
+	r.clock.Add(4*24*time.Hour + 7*time.Hour) // Sunday 19:00
+	r.ha.people = []core.PersonWatch{person("u1", "one", 32)}
+	sample(t, f)
+	if sends, _, _, _, _ := r.dc.snap(); len(sends) != 1 || !strings.Contains(sends[0].Msg.Embeds[0].Description, "<@1> · 2 plays") {
+		t.Errorf("next recap: %+v", sends)
 	}
 }
 

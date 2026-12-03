@@ -1003,3 +1003,58 @@ func hashOld(m core.Message, grid []gridItem) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
+
+// HolyArrs sends a release with no time (movies, albums) as midnight UTC of
+// its day. Such a day stays on the tile until it is over everywhere and
+// shows as a date, not as "in 5 hours" or "9 hours ago".
+func TestUpcomingDayOnlyReleases(t *testing.T) {
+	now := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC) // 10:00 in New York
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+	cs := []core.CalendarItem{
+		{Title: core.Title{ID: 1, Name: "Today", Kind: core.KindMovie}, Date: day(3)},
+		{Title: core.Title{ID: 2, Name: "Yesterday", Kind: core.KindMovie}, Date: day(2)},
+		{Title: core.Title{ID: 3, Name: "Album", Kind: core.KindAlbum}, Label: "Hey What", Date: day(5)},
+		// An episode with an air time: still shown as a time, and gone 12 hours on.
+		{Title: core.Title{ID: 4, Name: "Aired", Kind: core.KindShow}, Label: "S01E01", Date: now.Add(-13 * time.Hour)},
+		{Title: core.Title{ID: 5, Name: "Tonight", Kind: core.KindShow}, Label: "S01E02", Date: day(4)},
+	}
+	e, grid := renderUpcoming(cs, now)
+	// A date is drawn from noon UTC, so it reads as the same day from UTC-11 to UTC+11.
+	want := fmt.Sprintf("1\\. **Today** · <t:%d:D>\n2\\. **Tonight** · S01E02 · <t:%d:R>\n3\\. **Album** · Hey What · <t:%d:D>",
+		day(3).Add(12*time.Hour).Unix(), day(4).Unix(), day(5).Add(12*time.Hour).Unix())
+	if e.Description != want || len(grid) != 3 {
+		t.Errorf("coming up:\n%s\nwant:\n%s", e.Description, want)
+	}
+	// At 01:00 in New York on the 3rd it is still the 2nd there.
+	if e, _ := renderUpcoming(cs[1:2], day(3).Add(6*time.Hour)); !strings.Contains(e.Description, "Yesterday") {
+		t.Errorf("a day dropped before it was over in America: %q", e.Description)
+	}
+}
+
+// A season dropped in one day takes one cell, not all nine.
+func TestUpcomingCollapsesASeasonDrop(t *testing.T) {
+	now := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC)
+	drop := now.Add(16 * time.Hour) // the 4th, 07:00 UTC
+	show := core.Title{ID: 4, Name: "The Show", Kind: core.KindShow, Artwork: "/api/v1/artwork/show.jpg"}
+	var cs []core.CalendarItem
+	for i := 8; i >= 1; i-- { // out of order on purpose
+		cs = append(cs, core.CalendarItem{Title: show, Label: fmt.Sprintf("S02E%02d · Part %d", i, i), Date: drop})
+	}
+	other := core.Title{ID: 5, Name: "Other", Kind: core.KindShow}
+	cs = append(cs,
+		core.CalendarItem{Title: other, Label: "S01E01", Date: drop.Add(time.Hour)},
+		core.CalendarItem{Title: other, Label: "S01E03", Date: drop.Add(2 * time.Hour)},
+		core.CalendarItem{Title: other, Label: "S01E04", Date: drop.Add(24 * time.Hour)}, // the next day: its own cell
+		core.CalendarItem{Title: core.Title{ID: 6, Name: "Film", Kind: core.KindMovie}, Date: drop},
+	)
+	e, grid := renderUpcoming(cs, now)
+	want := fmt.Sprintf("1\\. **The Show** · S02E01–E08 · <t:%[1]d:R>\n2\\. **Film** · <t:%[1]d:R>\n"+
+		"3\\. **Other** · 2 episodes · <t:%[2]d:R>\n4\\. **Other** · S01E04 · <t:%[3]d:R>",
+		drop.Unix(), drop.Add(time.Hour).Unix(), drop.Add(24*time.Hour).Unix())
+	if e.Description != want {
+		t.Errorf("coming up:\n%s\nwant:\n%s", e.Description, want)
+	}
+	if len(grid) != 4 || grid[0].ID != 4 || grid[1].ID != 6 || grid[2].ID != 5 || grid[3].ID != 5 {
+		t.Errorf("grid = %+v", grid)
+	}
+}
