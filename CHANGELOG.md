@@ -40,6 +40,9 @@ All notable changes to this plugin are listed here. The format follows
 - After the Home card failed to update and the number of linked members went back to what the
   card showed, the bot woke about a thousand times a second until the number changed again or
   the plugin was restarted.
+- Coming up dropped a movie or album on the morning of its release day in America, and showed its
+  date as a time ("in 5 hours"). A release with no time now shows as a date and stays until the
+  day is over.
 
 ## [1.0.1] - 2026-11-29
 

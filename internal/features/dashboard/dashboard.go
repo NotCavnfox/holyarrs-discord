@@ -675,24 +675,41 @@ func renderTop(ps []core.PersonWatch, links core.Links) core.Embed {
 func renderUpcoming(cs []core.CalendarItem, now time.Time) (core.Embed, []gridItem) {
 	cs = append([]core.CalendarItem(nil), cs...)
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Date.Before(cs[j].Date) })
-	// Keep things releasing today even if the hour has passed.
-	cutoff := now.Add(-12 * time.Hour)
 	var lines []string
 	var grid []gridItem
 	for _, c := range cs {
 		if len(lines) == gridCells {
 			break
 		}
-		if c.Date.Before(cutoff) {
+		day := dayOnly(c)
+		// Keep things releasing today even if the hour has passed, and a
+		// day until it is over everywhere.
+		if (day && !now.Before(c.Date.Add(36*time.Hour))) || (!day && c.Date.Before(now.Add(-12*time.Hour))) {
 			continue
 		}
 		l := fmt.Sprintf("%d\\. %s", len(lines)+1, titleLabel(c.Title.Name, c.Title.Year))
 		if c.Label != "" {
 			l += " · " + safeName(c.Label)
 		}
-		l += " · " + relTime(c.Date)
+		if day {
+			l += " · " + dayTime(c.Date)
+		} else {
+			l += " · " + relTime(c.Date)
+		}
 		lines = append(lines, l)
 		grid = append(grid, gridItem{ID: c.Title.ID, Title: c.Title.Name, Artwork: c.Title.Artwork})
 	}
 	return core.Embed{Title: "Coming up", Description: body(lines)}, grid
+}
+
+// dayOnly says a release has a day but no time. HolyArrs sends such a date
+// as midnight UTC (with "timed": false, which the client does not pass on).
+// Movie and album dates are always days. An episode at midnight UTC may be
+// a real air time (8 pm in New York in summer), so episodes keep their time.
+func dayOnly(c core.CalendarItem) bool {
+	if c.Title.Kind == core.KindShow {
+		return false
+	}
+	d := c.Date.UTC()
+	return d.Hour() == 0 && d.Minute() == 0 && d.Second() == 0 && d.Nanosecond() == 0
 }

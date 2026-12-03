@@ -1003,3 +1003,30 @@ func hashOld(m core.Message, grid []gridItem) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
+
+// HolyArrs sends a release with no time (movies, albums) as midnight UTC of
+// its day. Such a day stays on the tile until it is over everywhere and
+// shows as a date, not as "in 5 hours" or "9 hours ago".
+func TestUpcomingDayOnlyReleases(t *testing.T) {
+	now := time.Date(2026, 12, 3, 15, 0, 0, 0, time.UTC) // 10:00 in New York
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+	cs := []core.CalendarItem{
+		{Title: core.Title{ID: 1, Name: "Today", Kind: core.KindMovie}, Date: day(3)},
+		{Title: core.Title{ID: 2, Name: "Yesterday", Kind: core.KindMovie}, Date: day(2)},
+		{Title: core.Title{ID: 3, Name: "Album", Kind: core.KindAlbum}, Label: "Hey What", Date: day(5)},
+		// An episode with an air time: still shown as a time, and gone 12 hours on.
+		{Title: core.Title{ID: 4, Name: "Aired", Kind: core.KindShow}, Label: "S01E01", Date: now.Add(-13 * time.Hour)},
+		{Title: core.Title{ID: 5, Name: "Tonight", Kind: core.KindShow}, Label: "S01E02", Date: day(4)},
+	}
+	e, grid := renderUpcoming(cs, now)
+	// A date is drawn from noon UTC, so it reads as the same day from UTC-11 to UTC+11.
+	want := fmt.Sprintf("1\\. **Today** · <t:%d:D>\n2\\. **Tonight** · S01E02 · <t:%d:R>\n3\\. **Album** · Hey What · <t:%d:D>",
+		day(3).Add(12*time.Hour).Unix(), day(4).Unix(), day(5).Add(12*time.Hour).Unix())
+	if e.Description != want || len(grid) != 3 {
+		t.Errorf("coming up:\n%s\nwant:\n%s", e.Description, want)
+	}
+	// At 01:00 in New York on the 3rd it is still the 2nd there.
+	if e, _ := renderUpcoming(cs[1:2], day(3).Add(6*time.Hour)); !strings.Contains(e.Description, "Yesterday") {
+		t.Errorf("a day dropped before it was over in America: %q", e.Description)
+	}
+}
