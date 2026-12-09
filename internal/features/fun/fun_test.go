@@ -7,15 +7,14 @@ import (
 	"testing"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
-	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 var (
-	textEmpty     = i18n.T(i18n.EN, "fun.empty")
-	textEmptyKind = i18n.T(i18n.EN, "fun.empty_kind")
-	textNoneReady = i18n.T(i18n.EN, "fun.none_ready")
-	textFailed    = i18n.T(i18n.EN, "fun.failed")
-	textNoPlays   = i18n.T(i18n.EN, "fun.leaderboard.no_plays")
+	textEmpty     = "There is nothing in the library to pick from yet."
+	textEmptyKind = "There is nothing of that kind in the library yet."
+	textNoneReady = "I did not land on a title that is ready to watch. Try again."
+	textFailed    = "HolyArrs did not answer. Try again in a moment."
+	textNoPlays   = "Nothing watched yet."
 )
 
 // first always takes the first title left in the pool.

@@ -10,7 +10,8 @@ import (
 
 var (
 	discordNameRe = regexp.MustCompile(`^[-_\p{Ll}\p{N}]{1,32}$`)
-	fmtVerbRe     = regexp.MustCompile(`%[sd]`)
+	fmtVerbRe     = regexp.MustCompile(`%[a-zA-Z]`)
+	namedRe       = regexp.MustCompile(`\{[A-Za-z_]+\}`)
 )
 
 func TestCatalogParityAndValidity(t *testing.T) {
@@ -39,6 +40,10 @@ func TestCatalogParityAndValidity(t *testing.T) {
 						t.Errorf("%s: key %q format verb[%d]=%q, want %q", lang, k, i, gotVerbs[i], enVerbs[i])
 					}
 				}
+			}
+			enNamed := strings.Join(namedRe.FindAllString(enVal, -1), ",")
+			if gotNamed := strings.Join(namedRe.FindAllString(val, -1), ","); gotNamed != enNamed {
+				t.Errorf("%s: key %q named placeholders [%s] != en [%s]", lang, k, gotNamed, enNamed)
 			}
 			if strings.HasPrefix(k, "cmd.") && strings.HasSuffix(k, ".name") {
 				if !discordNameRe.MatchString(val) {

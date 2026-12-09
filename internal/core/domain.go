@@ -211,7 +211,7 @@ type Link struct {
 	// AlertsOff is the opt-out from the DM sent when a title the person asked
 	// for is available. The zero value means alerts are on.
 	AlertsOff bool
-	Locale    string `json:"locale,omitempty"` // last seen Discord locale (e.g. "fr", "en-US")
+	Locale    string `json:"locale,omitempty"` // Discord locale seen when the member linked or last ran /privacy (e.g. "fr", "en-US")
 	LinkedAt  time.Time
 }
 

@@ -303,7 +303,12 @@ func TestLanguageSetting(t *testing.T) {
 			t.Errorf("%q: Language = %q, want %q", tc.raw, cfg.Language, tc.want)
 		}
 	}
-	if _, err := Load(env(map[string]string{SettingPrefix + "LANGUAGE": "xx"})); err == nil || !strings.Contains(err.Error(), "LANGUAGE") {
-		t.Errorf("invalid language: err = %v", err)
+	// An unsupported language is not fatal: the plugin falls back to English.
+	cfg, err := Load(env(map[string]string{SettingPrefix + "LANGUAGE": "xx"}))
+	if err != nil {
+		t.Fatalf("invalid language: err = %v", err)
+	}
+	if cfg.Language != "en" {
+		t.Errorf("invalid language: Language = %q, want en", cfg.Language)
 	}
 }

@@ -12,18 +12,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
-	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 var (
-	textNotLinked = i18n.T(i18n.EN, "requests.not_linked")
-	textLimit     = i18n.T(i18n.EN, "requests.limit")
-	textExpired   = i18n.T(i18n.EN, "requests.expired")
-	textNotYours  = i18n.T(i18n.EN, "requests.not_yours")
-	textDisabled  = i18n.T(i18n.EN, "requests.disabled")
-	textTrouble   = i18n.T(i18n.EN, "requests.trouble")
-	textInLibrary = i18n.T(i18n.EN, "requests.in_library")
-	textNotListed = i18n.T(i18n.EN, "requests.not_listed")
+	textNotLinked = "You haven't linked your HolyArrs account yet. Run /link to connect it, then try again."
+	textLimit     = "You've reached your request limit."
+	textExpired   = "That search has expired. Search again with /search."
+	textNotYours  = "Only the member who ran this search can use its buttons."
+	textDisabled  = "Requests are turned off on this server."
+	textTrouble   = "Something went wrong talking to HolyArrs. Try again in a bit."
+	textInLibrary = "That's already in the library."
+	textNotListed = "A request made in the HolyArrs web app is listed once it is approved."
 )
 
 func onRig() *rig {

@@ -13,13 +13,12 @@ import (
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 	"github.com/NotCavnfox/holyarrs-discord/internal/coretest"
-	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 var (
-	whereToEnter    = i18n.T(i18n.EN, "linking.where_to_enter")
-	textAdminOnly   = i18n.T(i18n.EN, "linking.admin_only")
-	textUnsupported = i18n.T(i18n.EN, "linking.unsupported")
+	whereToEnter    = "My account → Linked plugins"
+	textAdminOnly   = "Only admins can use this command."
+	textUnsupported = "Linking needs a newer HolyArrs. Ask the server owner to update."
 )
 
 // ---- rig ----

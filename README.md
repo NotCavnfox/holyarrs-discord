@@ -186,7 +186,7 @@ while Dashboard tiles is on and a dashboard channel is set.
 | Weekly recap hour (UTC) | 18 | 0 to 23, in UTC. The hour the week ends and the recap is posted |
 | Requests from Discord | On | `/search` and `/request`. `/status` and `/privacy` stay on |
 | Discord card on Home | On | The Home card |
-| Default language | en | `en`, `fr`, `es`, `de`, `it` or `pt` for public channels (dashboard, announcements, staff alerts, Home card) and fallback. Slash commands and replies follow each member's Discord language |
+| Default language | en | `en`, `fr`, `es`, `de`, `it` or `pt` for public channels (dashboard, announcements, staff alerts, Home card) and fallback. Slash commands and replies follow each member's Discord language. Order: the member's Discord language, then this setting, then English. Command names stay English for clients set to English |
 
 <a id="security"></a>
 
@@ -238,7 +238,7 @@ The plugin keeps small JSON files in its own data folder:
 
 | File | Holds |
 |---|---|
-| `links.json` | Discord id, HolyArrs user id and name, and the privacy and alert choices |
+| `links.json` | Discord id, HolyArrs user id and name, the privacy and alert choices, and the member's Discord language (set when they link, updated when they run `/privacy`) |
 | `pending.json` | Discord id and expiry of each link code that is waiting. Never the code |
 | `tiles.json` | The message id and a content hash for each tile |
 | `announced.json` | Which titles were posted and which "available" DMs were sent, so nothing is sent twice |
@@ -253,6 +253,8 @@ The plugin keeps small JSON files in its own data folder:
   fetches no picture from any other host. In a new-title post or a search result, a poster that
   HolyArrs holds only as an outside `https` link is passed to Discord as a link, and Discord loads
   it.
+- The member's Discord language is stored with their link, to choose the language of DMs. It is
+  removed with the link.
 - A member's name appears next to watch activity only if they turn it on with
   `/privacy show_watching:on`.
 - A linked member gets a DM when a request of theirs is approved, declined or available unless

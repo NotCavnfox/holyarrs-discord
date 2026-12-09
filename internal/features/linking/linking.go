@@ -325,6 +325,7 @@ func (f *Feature) dropPending(discordID string) bool {
 		return false
 	}
 	delete(f.pending, discordID)
+	delete(f.pendingLocale, discordID)
 	f.saveLocked()
 	return now.Before(exp)
 }
@@ -337,6 +338,7 @@ func (f *Feature) dropExpired() {
 	for id, exp := range f.pending {
 		if !now.Before(exp) {
 			delete(f.pending, id)
+			delete(f.pendingLocale, id)
 			changed = true
 		}
 	}
@@ -589,11 +591,13 @@ func (f *Feature) link(ctx context.Context, in *core.Interaction, lang i18n.Lang
 		return core.Message{}, err
 	}
 	f.setPending(in.UserID, lc.Expires)
+	f.mu.Lock()
 	if in.Locale != "" {
-		f.mu.Lock()
 		f.pendingLocale[in.UserID] = in.Locale
-		f.mu.Unlock()
+	} else {
+		delete(f.pendingLocale, in.UserID)
 	}
+	f.mu.Unlock()
 	f.poke()
 	head := i18n.T(lang, "linking.code_head", lc.Code) + "\n" +
 		i18n.T(lang, "linking.code_expires", relTime(lc.Expires)) + "\n\n"

@@ -156,7 +156,7 @@ func Load(getenv func(string) string) (core.Config, error) {
 	cfg.Language = "en"
 	if raw := strings.ToLower(setting("LANGUAGE")); raw != "" {
 		if !supportedLanguages[raw] {
-			problems = append(problems, "LANGUAGE must be one of: en, fr, es, de, it, pt")
+			slog.Warn("config: LANGUAGE is not one of en, fr, es, de, it, pt; using en", "language", raw)
 		} else {
 			cfg.Language = raw
 		}
