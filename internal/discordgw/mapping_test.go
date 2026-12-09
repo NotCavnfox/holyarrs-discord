@@ -770,3 +770,44 @@ func TestScrub(t *testing.T) {
 		t.Error("scrub must keep the chain")
 	}
 }
+
+func TestCommandLocalizationsAndLocale(t *testing.T) {
+	cmd, err := toCommand(core.Command{
+		Name:                     "random",
+		NameLocalizations:        map[string]string{"fr": "aleatoire"},
+		Description:              "Random pick",
+		DescriptionLocalizations: map[string]string{"fr": "Choix aleatoire"},
+		Options: []core.Option{{
+			Name:                     "kind",
+			NameLocalizations:        map[string]string{"fr": "type"},
+			Description:              "Kind",
+			DescriptionLocalizations: map[string]string{"fr": "Type"},
+			Type:                     core.OptString,
+			Choices:                  []string{"movie"},
+			ChoiceLocalizations:      map[string]map[string]string{"movie": {"fr": "Film"}},
+		}},
+	}, false)
+	if err != nil {
+		t.Fatalf("toCommand: %v", err)
+	}
+	if cmd.NameLocalizations == nil || (*cmd.NameLocalizations)[discordgo.French] != "aleatoire" {
+		t.Fatalf("NameLocalizations = %v", cmd.NameLocalizations)
+	}
+	if cmd.DescriptionLocalizations == nil || (*cmd.DescriptionLocalizations)[discordgo.French] != "Choix aleatoire" {
+		t.Fatalf("DescriptionLocalizations = %v", cmd.DescriptionLocalizations)
+	}
+	opt := cmd.Options[0]
+	if opt.NameLocalizations[discordgo.French] != "type" || opt.Choices[0].NameLocalizations[discordgo.French] != "Film" {
+		t.Fatalf("option localizations = %+v", opt)
+	}
+
+	in, ok := toInteraction(&discordgo.Interaction{
+		ID:     "1",
+		Type:   discordgo.InteractionApplicationCommand,
+		Locale: discordgo.French,
+		Data:   discordgo.ApplicationCommandInteractionData{Name: "random"},
+	}, "")
+	if !ok || in.Locale != "fr" {
+		t.Fatalf("toInteraction locale: ok=%v locale=%q", ok, in.Locale)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -42,13 +43,35 @@ func safeInvite(raw string) string {
 
 // renderPage builds the page. Only the server owner can open plugin pages and
 // their sandbox blocks links and popups, so the invite is plain text to copy.
-func renderPage(inviteURL string) []byte {
-	invite := `<p class="muted">No invite link is set yet. Set the <strong>Invite link</strong> setting of this plugin to a Discord invite (https://discord.gg/...) and it will show here.</p>`
+func renderPage(inviteURL string, lang i18n.Lang) []byte {
+	invite := `<p class="muted">` + i18n.T(lang, "page.no_invite") + `</p>`
 	if u := safeInvite(inviteURL); u != "" {
-		invite = `<p>Invite link (select and copy):</p>
+		invite = `<p>` + i18n.T(lang, "page.invite_label") + `</p>
 <pre class="copy">` + html.EscapeString(u) + `</pre>`
 	}
-	return []byte(pageHead + invite + pageTail)
+	head := strings.Replace(pageHead, `<html lang="en">`, `<html lang="`+string(lang)+`">`, 1)
+	head = strings.Replace(head, "<title>Discord</title>", "<title>"+html.EscapeString(i18n.T(lang, "page.title"))+"</title>", 1)
+	body := `<h1>` + html.EscapeString(i18n.T(lang, "page.title")) + `</h1>
+<p class="muted">` + i18n.T(lang, "page.owner_only") + `</p>
+<h2>` + i18n.T(lang, "page.share_heading") + `</h2>
+` + invite + `
+<h2>` + i18n.T(lang, "page.steps_heading") + `</h2>
+<ol>
+<li>` + i18n.T(lang, "page.step1") + `</li>
+<li>` + i18n.T(lang, "page.step2") + `</li>
+<li>` + i18n.T(lang, "page.step3") + `</li>
+</ol>
+<p class="muted">` + i18n.T(lang, "page.after_steps") + `</p>
+<div class="note">
+<h2>` + i18n.T(lang, "page.privacy_heading") + `</h2>
+<p>` + i18n.T(lang, "page.privacy_p1") + `</p>
+<p>` + i18n.T(lang, "page.privacy_p2") + `</p>
+</div>
+</main>
+</body>
+</html>
+`
+	return []byte(head + body)
 }
 
 const pageHead = `<!doctype html>
@@ -99,25 +122,4 @@ code {
 </head>
 <body>
 <main>
-<h1>Discord</h1>
-<p class="muted">Only you, the server owner, can open this page.</p>
-<h2>Share this with your members</h2>
-`
-
-const pageTail = `
-<h2>What members do</h2>
-<ol>
-<li>Join the Discord server with the invite link.</li>
-<li>Run <code>/link</code> in Discord. The bot replies with a one-time code that only they can see.</li>
-<li>Sign in to HolyArrs and type the code under <strong>My account &rarr; Linked plugins</strong> before it expires (10 minutes).</li>
-</ol>
-<p class="muted">The bot messages them once the link is confirmed. <code>/unlink</code> removes it at any time, in the bot and in HolyArrs.</p>
-<div class="note">
-<h2>Privacy</h2>
-<p>A member's name is not shown next to what they watch unless they opt in. They can turn it on or off at any time with <code>/privacy</code>.</p>
-<p>A linked member gets a private message when a request of theirs is available. <code>/privacy alerts:off</code> turns that off.</p>
-</div>
-</main>
-</body>
-</html>
 `

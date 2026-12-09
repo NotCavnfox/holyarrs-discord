@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -22,11 +23,6 @@ const (
 	defaultCodeLife = 10 * time.Minute
 	// listMax keeps /link-admin list inside one Discord message (2000 characters).
 	listMax = 1800
-
-	whereToEnter = "My account → Linked plugins"
-
-	textAdminOnly   = "Only admins can use this command."
-	textUnsupported = "Linking needs a newer HolyArrs. Ask the server owner to update."
 )
 
 // pendingEntry is a member who was shown a link code and has not been seen
@@ -78,10 +74,11 @@ type Feature struct {
 	// acts on a list that was read before the unlink.
 	opMu sync.Mutex
 
-	mu      sync.Mutex
-	loaded  bool
-	pending map[string]time.Time // Discord id -> when the code expires
-	support support
+	mu            sync.Mutex
+	loaded        bool
+	pending       map[string]time.Time // Discord id -> when the code expires
+	pendingLocale map[string]string    // Discord id -> last seen Discord locale
+	support       support
 }
 
 // New builds the linking feature.
@@ -93,45 +90,80 @@ func New(d core.Deps) *Feature {
 		d.Now = time.Now
 	}
 	return &Feature{
-		d:           d,
-		FastEvery:   5 * time.Second,
-		SlowEvery:   5 * time.Minute,
-		PageRetry:   time.Second,
-		WidgetRetry: 5 * time.Second,
-		widgetSent:  -1,
-		page:        renderPage(d.Cfg.InviteURL),
-		wake:        make(chan struct{}, 1),
-		pending:     map[string]time.Time{},
+		d:             d,
+		FastEvery:     5 * time.Second,
+		SlowEvery:     5 * time.Minute,
+		PageRetry:     time.Second,
+		WidgetRetry:   5 * time.Second,
+		widgetSent:    -1,
+		page:          renderPage(d.Cfg.InviteURL, i18n.Resolve("", d.Cfg.Language)),
+		wake:          make(chan struct{}, 1),
+		pending:       map[string]time.Time{},
+		pendingLocale: map[string]string{},
 	}
 }
 
 func (f *Feature) Name() string { return "linking" }
 
+func (f *Feature) langFor(in *core.Interaction) i18n.Lang {
+	loc := ""
+	if in != nil {
+		loc = in.Locale
+	}
+	return i18n.Resolve(loc, f.d.Cfg.Language)
+}
+
 func (f *Feature) Commands() []core.Command {
 	return []core.Command{
-		{Name: "link", Description: "Link your Discord account to your HolyArrs user", Handle: f.handleLink},
-		{Name: "unlink", Description: "Remove your HolyArrs link", Handle: f.handleUnlink},
-		{Name: "whoami", Description: "Show which HolyArrs user you are linked to", Handle: f.handleWhoami},
 		{
-			Name:        "link-admin",
-			Description: "Manage links",
-			AdminOnly:   true,
+			Name:                     "link",
+			NameLocalizations:        i18n.Localizations("cmd.link.name"),
+			Description:              i18n.T(i18n.EN, "cmd.link.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.link.desc"),
+			Handle:                   f.handleLink,
+		},
+		{
+			Name:                     "unlink",
+			NameLocalizations:        i18n.Localizations("cmd.unlink.name"),
+			Description:              i18n.T(i18n.EN, "cmd.unlink.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.unlink.desc"),
+			Handle:                   f.handleUnlink,
+		},
+		{
+			Name:                     "whoami",
+			NameLocalizations:        i18n.Localizations("cmd.whoami.name"),
+			Description:              i18n.T(i18n.EN, "cmd.whoami.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.whoami.desc"),
+			Handle:                   f.handleWhoami,
+		},
+		{
+			Name:                     "link-admin",
+			NameLocalizations:        i18n.Localizations("cmd.link_admin.name"),
+			Description:              i18n.T(i18n.EN, "cmd.link_admin.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.link_admin.desc"),
+			AdminOnly:                true,
 			Sub: []core.Command{
 				{
-					Name:        "list",
-					Description: "Show who is linked",
-					AdminOnly:   true,
-					Handle:      f.handleAdminList,
+					Name:                     "list",
+					NameLocalizations:        i18n.Localizations("cmd.link_admin.list.name"),
+					Description:              i18n.T(i18n.EN, "cmd.link_admin.list.desc"),
+					DescriptionLocalizations: i18n.Localizations("cmd.link_admin.list.desc"),
+					AdminOnly:                true,
+					Handle:                   f.handleAdminList,
 				},
 				{
-					Name:        "remove",
-					Description: "Remove a member's HolyArrs link",
-					AdminOnly:   true,
+					Name:                     "remove",
+					NameLocalizations:        i18n.Localizations("cmd.link_admin.remove.name"),
+					Description:              i18n.T(i18n.EN, "cmd.link_admin.remove.desc"),
+					DescriptionLocalizations: i18n.Localizations("cmd.link_admin.remove.desc"),
+					AdminOnly:                true,
 					Options: []core.Option{{
-						Name:        "member",
-						Description: "The member to unlink",
-						Type:        core.OptUser,
-						Required:    true,
+						Name:                     "member",
+						NameLocalizations:        i18n.Localizations("cmd.link_admin.remove.opt.member.name"),
+						Description:              i18n.T(i18n.EN, "cmd.link_admin.remove.opt.member.desc"),
+						DescriptionLocalizations: i18n.Localizations("cmd.link_admin.remove.opt.member.desc"),
+						Type:                     core.OptUser,
+						Required:                 true,
 					}},
 					Handle: f.handleAdminRemove,
 				},
@@ -448,11 +480,16 @@ func (f *Feature) adopt(ctx context.Context, discordID string, r core.RemoteLink
 	if strings.TrimSpace(name) == "" {
 		name = string(r.UserID)
 	}
+	f.mu.Lock()
+	loc := f.pendingLocale[discordID]
+	delete(f.pendingLocale, discordID)
+	f.mu.Unlock()
 	l := core.Link{
 		DiscordID:    discordID,
 		UserID:       r.UserID,
 		UserName:     name,
 		ShowWatching: false,
+		Locale:       loc,
 		LinkedAt:     f.d.Now(),
 	}
 	if err := f.d.Links.Put(l); err != nil {
@@ -466,9 +503,8 @@ func (f *Feature) adopt(ctx context.Context, discordID string, r core.RemoteLink
 		}
 	}
 	f.d.Log.Info("linking: linked", "linked", len(f.d.Links.All()))
-	f.dm(ctx, discordID, "You are now linked to HolyArrs as **"+escapeMarkdown(name)+
-		"**. Run /whoami to check, /privacy to choose whether your name shows next to what you watch, or /unlink to undo it.\n"+
-		"I will message you here when a request of yours is approved, declined or available. /privacy alerts:off turns these messages off.")
+	lang := i18n.Resolve(loc, f.d.Cfg.Language)
+	f.dm(ctx, discordID, i18n.T(lang, "linking.dm_welcome", escapeMarkdown(name)))
 }
 
 // older reports whether a should be kept over b: the earlier link, and the
@@ -522,59 +558,57 @@ func (f *Feature) handleLink(ctx context.Context, in *core.Interaction) error {
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		return err
 	}
-	msg, err := f.link(ctx, in)
+	lang := f.langFor(in)
+	msg, err := f.link(ctx, in, lang)
 	if err != nil {
 		f.d.Log.Error("linking: /link", "err", err)
-		msg = core.Message{Content: "Something went wrong on my side. Try /link again in a minute."}
+		msg = core.Message{Content: i18n.T(lang, "linking.error_retry")}
 	}
 	return f.d.DC.FollowUp(ctx, in, msg, true)
 }
 
-func (f *Feature) link(ctx context.Context, in *core.Interaction) (core.Message, error) {
+func (f *Feature) link(ctx context.Context, in *core.Interaction, lang i18n.Lang) (core.Message, error) {
 	say := func(text string) (core.Message, error) { return core.Message{Content: text}, nil }
 	if err := f.load(); err != nil {
 		return core.Message{}, err
 	}
 	if l, ok := f.d.Links.ByDiscord(in.UserID); ok {
-		return say("You are already linked to **" + escapeMarkdown(l.UserName) +
-			"**. Run /unlink first if you want to link a different HolyArrs user.")
+		return say(i18n.T(lang, "linking.already_linked", escapeMarkdown(l.UserName)))
 	}
 	if !snowflake(in.UserID) {
 		return core.Message{}, errors.New("linking: the caller has no usable Discord user id")
 	}
-	if text := f.checkSupport(ctx); text != "" {
+	if text := f.checkSupport(ctx, lang); text != "" {
 		return say(text)
 	}
 	lc, err := f.newCode(ctx, in.UserID)
 	if err != nil {
 		if errors.Is(err, core.ErrRateLimited) || errors.Is(err, core.ErrForbidden) {
-			return say(haDown(err))
+			return say(haDown(err, lang))
 		}
 		return core.Message{}, err
 	}
 	f.setPending(in.UserID, lc.Expires)
+	if in.Locale != "" {
+		f.mu.Lock()
+		f.pendingLocale[in.UserID] = in.Locale
+		f.mu.Unlock()
+	}
 	f.poke()
-	head := "Your link code: `" + lc.Code + "`\n" +
-		"It expires " + relTime(lc.Expires) + ".\n\n"
-	tail := "Keep the code to yourself."
+	head := i18n.T(lang, "linking.code_head", lc.Code) + "\n" +
+		i18n.T(lang, "linking.code_expires", relTime(lc.Expires)) + "\n\n"
+	tail := i18n.T(lang, "linking.code_tail")
+	where := i18n.T(lang, "linking.where_to_enter")
 	open := linkURL(f.d.Cfg.HolyArrsURL, lc.Path)
 	if open == "" {
-		return say(head +
-			"1. Sign in to HolyArrs.\n" +
-			"2. Open " + whereToEnter + " and type this code.\n" +
-			"3. I will message you here on Discord once the link is confirmed.\n\n" + tail)
+		return say(head + i18n.T(lang, "linking.code_steps_manual", where) + "\n\n" + tail)
 	}
+	btnLabel := i18n.T(lang, "linking.button_open")
 	return core.Message{
-		Content: head +
-			"1. Press **" + linkButton + "** below and sign in if asked. HolyArrs shows the code filled in: check it and confirm. " +
-			"You can also open " + whereToEnter + " and type this code.\n" +
-			"2. I will message you here on Discord once the link is confirmed.\n\n" + tail,
-		Rows: [][]core.Button{{{Label: linkButton, URL: open, Style: core.ButtonLink}}},
+		Content: head + i18n.T(lang, "linking.code_steps_button", btnLabel, where) + "\n\n" + tail,
+		Rows:    [][]core.Button{{{Label: btnLabel, URL: open, Style: core.ButtonLink}}},
 	}, nil
 }
-
-// linkButton is the label of the button that opens My account with the code.
-const linkButton = "Link in HolyArrs"
 
 // maxButtonURL is the longest address Discord takes on a link button.
 const maxButtonURL = 512
@@ -596,7 +630,7 @@ func linkURL(site, path string) string {
 // checkSupport returns the reply to give when a link could not be seen
 // afterwards: HolyArrs has no route to list links, or it cannot be asked.
 // It is "" when linking can go ahead.
-func (f *Feature) checkSupport(ctx context.Context) string {
+func (f *Feature) checkSupport(ctx context.Context, lang i18n.Lang) string {
 	f.mu.Lock()
 	s := f.support
 	f.mu.Unlock()
@@ -607,9 +641,9 @@ func (f *Feature) checkSupport(ctx context.Context) string {
 	if _, err := f.d.HA.Links(ctx); err != nil {
 		if errors.Is(err, core.ErrUnsupported) {
 			f.setSupport(supportNo)
-			return textUnsupported
+			return i18n.T(lang, "linking.unsupported")
 		}
-		return haDown(err)
+		return haDown(err, lang)
 	}
 	f.setSupport(supportYes)
 	return ""
@@ -682,20 +716,20 @@ func (f *Feature) handleUnlink(ctx context.Context, in *core.Interaction) error 
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		return err
 	}
+	lang := f.langFor(in)
 	l, res := f.unlink(ctx, in.UserID, in.UserID)
 	var text string
 	switch res {
 	case unlinkDone:
-		text = "You are no longer linked to **" + escapeMarkdown(l.UserName) + "**, here and in HolyArrs."
+		text = i18n.T(lang, "linking.unlink_done_name", escapeMarkdown(l.UserName))
 	case unlinkHadPending:
-		text = "You were not linked yet. I stopped waiting for your link code. " +
-			"If you still type it in HolyArrs before it expires, you will be linked."
+		text = i18n.T(lang, "linking.unlink_had_pending")
 	case unlinkNotLinked:
-		text = "You are not linked. Run /link to link."
+		text = i18n.T(lang, "linking.unlink_not_linked")
 	case unlinkUnsupported:
-		text = textUnsupported
+		text = i18n.T(lang, "linking.unsupported")
 	default:
-		text = "I could not remove your link. Try /unlink again in a minute."
+		text = i18n.T(lang, "linking.unlink_failed")
 	}
 	// Answer first: the role call can be slow.
 	err := f.d.DC.FollowUp(ctx, in, core.Message{Content: text}, true)
@@ -708,26 +742,27 @@ func (f *Feature) handleUnlink(ctx context.Context, in *core.Interaction) error 
 // ---- admin commands ----
 
 func (f *Feature) handleAdminList(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	reply := func(text string) error {
 		return f.d.DC.Respond(ctx, in, core.Message{Content: text}, true)
 	}
 	if !in.IsAdmin {
-		return reply(textAdminOnly)
+		return reply(i18n.T(lang, "linking.admin_only"))
 	}
 	all := f.d.Links.All()
 	if len(all) == 0 {
-		return reply("No members are linked.")
+		return reply(i18n.T(lang, "linking.admin_list_empty"))
 	}
 	var b strings.Builder
 	if len(all) == 1 {
-		b.WriteString("1 member is linked:")
+		b.WriteString(i18n.T(lang, "linking.admin_list_one"))
 	} else {
-		fmt.Fprintf(&b, "%d members are linked:", len(all))
+		b.WriteString(i18n.T(lang, "linking.admin_list_many", len(all)))
 	}
 	for i, l := range all {
 		line := "\n<@" + l.DiscordID + "> → " + escapeMarkdown(l.UserName)
 		if b.Len()+len(line) > listMax {
-			fmt.Fprintf(&b, "\nand %d more", len(all)-i)
+			b.WriteString("\n" + i18n.T(lang, "linking.admin_list_more", len(all)-i))
 			break
 		}
 		b.WriteString(line)
@@ -737,12 +772,13 @@ func (f *Feature) handleAdminList(ctx context.Context, in *core.Interaction) err
 
 // handleAdminRemove does for another member what /unlink does for the caller.
 func (f *Feature) handleAdminRemove(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	if !in.IsAdmin {
-		return f.d.DC.Respond(ctx, in, core.Message{Content: textAdminOnly}, true)
+		return f.d.DC.Respond(ctx, in, core.Message{Content: i18n.T(lang, "linking.admin_only")}, true)
 	}
 	member := strings.TrimSpace(in.Options["member"])
 	if !snowflake(member) {
-		return f.d.DC.Respond(ctx, in, core.Message{Content: "Choose the member to unlink: `/link-admin remove member:<member>`."}, true)
+		return f.d.DC.Respond(ctx, in, core.Message{Content: i18n.T(lang, "linking.admin_remove_usage")}, true)
 	}
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		return err
@@ -752,16 +788,15 @@ func (f *Feature) handleAdminRemove(ctx context.Context, in *core.Interaction) e
 	var text string
 	switch res {
 	case unlinkDone:
-		text = who + " is no longer linked to **" + escapeMarkdown(l.UserName) + "**, here and in HolyArrs."
+		text = i18n.T(lang, "linking.admin_remove_done_name", who, escapeMarkdown(l.UserName))
 	case unlinkHadPending:
-		text = who + " was not linked yet. I stopped waiting for their link code. " +
-			"If they still type it in HolyArrs before it expires, they will be linked."
+		text = i18n.T(lang, "linking.admin_remove_had_pending", who)
 	case unlinkNotLinked:
-		text = who + " is not linked."
+		text = i18n.T(lang, "linking.admin_remove_not_linked", who)
 	case unlinkUnsupported:
-		text = textUnsupported
+		text = i18n.T(lang, "linking.unsupported")
 	default:
-		text = "I could not remove that link. Try again in a minute."
+		text = i18n.T(lang, "linking.admin_remove_failed")
 	}
 	err := f.d.DC.FollowUp(ctx, in, core.Message{Content: text}, true)
 	if res == unlinkDone {
@@ -771,47 +806,50 @@ func (f *Feature) handleAdminRemove(ctx context.Context, in *core.Interaction) e
 }
 
 func (f *Feature) handleWhoami(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	reply := func(text string) error {
 		return f.d.DC.Respond(ctx, in, core.Message{Content: text}, true)
 	}
 	if l, ok := f.d.Links.ByDiscord(in.UserID); ok {
-		text := "You are linked to HolyArrs as **" + escapeMarkdown(l.UserName) + "**"
+		var text string
 		if !l.LinkedAt.IsZero() {
-			text += fmt.Sprintf(" since <t:%d:D>", l.LinkedAt.Unix())
-		}
-		text += ".\n"
-		if l.ShowWatching {
-			text += "Privacy: your name is shown next to what you watch."
+			text = i18n.T(lang, "linking.whoami_linked_since", escapeMarkdown(l.UserName), l.LinkedAt.Unix())
 		} else {
-			text += "Privacy: your name is hidden from watch activity."
+			text = i18n.T(lang, "linking.whoami_linked", escapeMarkdown(l.UserName))
+		}
+		text += "\n"
+		if l.ShowWatching {
+			text += i18n.T(lang, "linking.whoami_privacy_on")
+		} else {
+			text += i18n.T(lang, "linking.whoami_privacy_off")
 		}
 		if l.AlertsOff {
-			text += "\nAlerts: off. You get no messages about your requests."
+			text += "\n" + i18n.T(lang, "linking.whoami_alerts_off")
 		} else {
-			text += "\nAlerts: on. You get a message when a request of yours is approved, declined or available."
+			text += "\n" + i18n.T(lang, "linking.whoami_alerts_on")
 		}
-		return reply(text + "\nChange either with /privacy.")
+		return reply(text + "\n" + i18n.T(lang, "linking.whoami_privacy_hint"))
 	}
 	if err := f.load(); err != nil {
 		f.d.Log.Error("linking: /whoami", "err", err)
 	}
+	where := i18n.T(lang, "linking.where_to_enter")
 	if exp, ok := f.pendingFor(in.UserID); ok && f.d.Now().Before(exp) {
-		return reply("You are not linked yet. Your code expires " + relTime(exp) +
-			": type it in HolyArrs under " + whereToEnter + ".")
+		return reply(i18n.T(lang, "linking.whoami_pending", relTime(exp), where))
 	}
-	return reply("You are not linked. Run /link, then type the code in HolyArrs under " + whereToEnter + ".")
+	return reply(i18n.T(lang, "linking.whoami_not_linked", where))
 }
 
 // ---- helpers ----
 
-func haDown(err error) string {
+func haDown(err error, lang i18n.Lang) string {
 	if errors.Is(err, core.ErrRateLimited) {
-		return "HolyArrs is busy right now. Try again in a minute."
+		return i18n.T(lang, "linking.ha_busy")
 	}
 	if errors.Is(err, core.ErrForbidden) {
-		return "HolyArrs did not let me do that. Ask the server owner to check the plugin's permissions."
+		return i18n.T(lang, "linking.ha_forbidden")
 	}
-	return "I could not reach HolyArrs. Try again in a minute."
+	return i18n.T(lang, "linking.ha_unreachable")
 }
 
 func relTime(t time.Time) string { return fmt.Sprintf("<t:%d:R>", t.Unix()) }

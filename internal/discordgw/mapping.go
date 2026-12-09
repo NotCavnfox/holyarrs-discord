@@ -232,19 +232,46 @@ func toOptionType(t core.OptionType) (discordgo.ApplicationCommandOptionType, er
 	return 0, fmt.Errorf("unknown option type %d", t)
 }
 
+func toLocaleMapPtr(m map[string]string) *map[discordgo.Locale]string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[discordgo.Locale]string, len(m))
+	for k, v := range m {
+		out[discordgo.Locale(k)] = v
+	}
+	return &out
+}
+
+func toLocaleMap(m map[string]string) map[discordgo.Locale]string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[discordgo.Locale]string, len(m))
+	for k, v := range m {
+		out[discordgo.Locale(k)] = v
+	}
+	return out
+}
+
 func toOption(o core.Option) (*discordgo.ApplicationCommandOption, error) {
 	t, err := toOptionType(o.Type)
 	if err != nil {
 		return nil, fmt.Errorf("option %q: %w", o.Name, err)
 	}
 	out := &discordgo.ApplicationCommandOption{
-		Type:        t,
-		Name:        o.Name,
-		Description: o.Description,
-		Required:    o.Required,
+		Type:                     t,
+		Name:                     o.Name,
+		NameLocalizations:        toLocaleMap(o.NameLocalizations),
+		Description:              o.Description,
+		DescriptionLocalizations: toLocaleMap(o.DescriptionLocalizations),
+		Required:                 o.Required,
 	}
 	for _, c := range o.Choices {
-		choice := &discordgo.ApplicationCommandOptionChoice{Name: c}
+		choice := &discordgo.ApplicationCommandOptionChoice{
+			Name:              c,
+			NameLocalizations: toLocaleMap(o.ChoiceLocalizations[c]),
+		}
 		switch o.Type {
 		case core.OptString:
 			choice.Value = c
@@ -291,9 +318,11 @@ func toOptions(opts []core.Option) ([]*discordgo.ApplicationCommandOption, error
 // so then no default is set and the runtime IsAdmin check is the only gate.
 func toCommand(c core.Command, adminRole bool) (*discordgo.ApplicationCommand, error) {
 	out := &discordgo.ApplicationCommand{
-		Type:        discordgo.ChatApplicationCommand,
-		Name:        c.Name,
-		Description: c.Description,
+		Type:                     discordgo.ChatApplicationCommand,
+		Name:                     c.Name,
+		NameLocalizations:        toLocaleMapPtr(c.NameLocalizations),
+		Description:              c.Description,
+		DescriptionLocalizations: toLocaleMapPtr(c.DescriptionLocalizations),
 	}
 	admin := c.AdminOnly
 	if len(c.Sub) == 0 {
@@ -313,10 +342,12 @@ func toCommand(c core.Command, adminRole bool) (*discordgo.ApplicationCommand, e
 				return nil, fmt.Errorf("command %q %q: %w", c.Name, sub.Name, err)
 			}
 			out.Options = append(out.Options, &discordgo.ApplicationCommandOption{
-				Type:        discordgo.ApplicationCommandOptionSubCommand,
-				Name:        sub.Name,
-				Description: sub.Description,
-				Options:     opts,
+				Type:                     discordgo.ApplicationCommandOptionSubCommand,
+				Name:                     sub.Name,
+				NameLocalizations:        toLocaleMap(sub.NameLocalizations),
+				Description:              sub.Description,
+				DescriptionLocalizations: toLocaleMap(sub.DescriptionLocalizations),
+				Options:                  opts,
 			})
 			allAdmin = allAdmin && sub.AdminOnly
 		}
@@ -456,6 +487,7 @@ func toInteraction(i *discordgo.Interaction, adminRoleID string) (in *core.Inter
 		Token:     i.Token,
 		GuildID:   i.GuildID,
 		ChannelID: i.ChannelID,
+		Locale:    string(i.Locale),
 		IsAdmin:   isAdmin(i.Member, adminRoleID),
 		Options:   map[string]string{},
 	}

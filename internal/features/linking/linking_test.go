@@ -13,6 +13,13 @@ import (
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 	"github.com/NotCavnfox/holyarrs-discord/internal/coretest"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
+)
+
+var (
+	whereToEnter    = i18n.T(i18n.EN, "linking.where_to_enter")
+	textAdminOnly   = i18n.T(i18n.EN, "linking.admin_only")
+	textUnsupported = i18n.T(i18n.EN, "linking.unsupported")
 )
 
 // ---- rig ----

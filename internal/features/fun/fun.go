@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -27,11 +28,6 @@ const (
 	overviewLen    = 300
 	maxPosterBytes = 8 << 20
 	colorPick      = 0x5865F2
-
-	textEmpty     = "There is nothing in the library to pick from yet."
-	textEmptyKind = "There is nothing of that kind in the library yet."
-	textNoneReady = "I did not land on a title that is ready to watch. Try again."
-	textFailed    = "HolyArrs did not answer. Try again in a moment."
 )
 
 var (
@@ -61,15 +57,49 @@ func New(d core.Deps) *Feature {
 
 func (f *Feature) Name() string { return "fun" }
 
+func (f *Feature) langFor(in *core.Interaction) i18n.Lang {
+	loc := ""
+	if in != nil {
+		loc = in.Locale
+	}
+	return i18n.Resolve(loc, f.d.Cfg.Language)
+}
+
+func (f *Feature) serverLang() i18n.Lang {
+	return i18n.Resolve("", f.d.Cfg.Language)
+}
+
 func (f *Feature) Commands() []core.Command {
 	return []core.Command{{
-		Name: "random", Description: "A random movie or show from the library",
-		Options: []core.Option{{Name: "kind", Description: "Only movies or only shows", Type: core.OptString, Choices: []string{"movie", "show"}}},
-		Handle:  f.handleRandom,
+		Name:                     "random",
+		NameLocalizations:        i18n.Localizations("cmd.random.name"),
+		Description:              i18n.T(i18n.EN, "cmd.random.desc"),
+		DescriptionLocalizations: i18n.Localizations("cmd.random.desc"),
+		Options: []core.Option{{
+			Name:                     "kind",
+			NameLocalizations:        i18n.Localizations("cmd.random.opt.kind.name"),
+			Description:              i18n.T(i18n.EN, "cmd.random.opt.kind.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.random.opt.kind.desc"),
+			Type:                     core.OptString,
+			Choices:                  []string{"movie", "show"},
+			ChoiceLocalizations:      i18n.ChoiceLocalizations("cmd.random.opt.kind.choice", []string{"movie", "show"}),
+		}},
+		Handle: f.handleRandom,
 	}, {
-		Name: "leaderboard", Description: "Who watched the most",
-		Options: []core.Option{{Name: "period", Description: "This week (the default) or all time", Type: core.OptString, Choices: []string{"week", "all"}}},
-		Handle:  f.handleLeaderboard,
+		Name:                     "leaderboard",
+		NameLocalizations:        i18n.Localizations("cmd.leaderboard.name"),
+		Description:              i18n.T(i18n.EN, "cmd.leaderboard.desc"),
+		DescriptionLocalizations: i18n.Localizations("cmd.leaderboard.desc"),
+		Options: []core.Option{{
+			Name:                     "period",
+			NameLocalizations:        i18n.Localizations("cmd.leaderboard.opt.period.name"),
+			Description:              i18n.T(i18n.EN, "cmd.leaderboard.opt.period.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.leaderboard.opt.period.desc"),
+			Type:                     core.OptString,
+			Choices:                  []string{"week", "all"},
+			ChoiceLocalizations:      i18n.ChoiceLocalizations("cmd.leaderboard.opt.period.choice", []string{"week", "all"}),
+		}},
+		Handle: f.handleLeaderboard,
 	}}
 }
 
@@ -82,6 +112,7 @@ func (f *Feature) Run(ctx context.Context) error {
 func text(s string) core.Message { return core.Message{Content: s} }
 
 func (f *Feature) handleRandom(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	var kind core.Kind
 	switch in.Options["kind"] {
 	case "movie":
@@ -96,16 +127,16 @@ func (f *Feature) handleRandom(ctx context.Context, in *core.Interaction) error 
 	t, err := f.random(ctx, kind)
 	switch {
 	case errors.Is(err, errEmpty) && kind != "":
-		return f.d.DC.FollowUp(ctx, in, text(textEmptyKind), false)
+		return f.d.DC.FollowUp(ctx, in, text(i18n.T(lang, "fun.empty_kind")), false)
 	case errors.Is(err, errEmpty):
-		return f.d.DC.FollowUp(ctx, in, text(textEmpty), false)
+		return f.d.DC.FollowUp(ctx, in, text(i18n.T(lang, "fun.empty")), false)
 	case errors.Is(err, errNoneReady):
-		return f.d.DC.FollowUp(ctx, in, text(textNoneReady), false)
+		return f.d.DC.FollowUp(ctx, in, text(i18n.T(lang, "fun.none_ready")), false)
 	case err != nil:
 		f.d.Log.Warn("fun: random", "err", err)
-		return f.d.DC.FollowUp(ctx, in, text(textFailed), false)
+		return f.d.DC.FollowUp(ctx, in, text(i18n.T(lang, "fun.failed")), false)
 	}
-	return f.d.DC.FollowUp(ctx, in, f.pickMessage(ctx, t), false)
+	return f.d.DC.FollowUp(ctx, in, f.pickMessage(ctx, t, lang), false)
 }
 
 // library returns the movies and shows in the library, read from HolyArrs at
@@ -164,7 +195,7 @@ func (f *Feature) random(ctx context.Context, kind core.Kind) (core.Title, error
 	return core.Title{}, errNoneReady
 }
 
-func (f *Feature) pickMessage(ctx context.Context, t core.Title) core.Message {
+func (f *Feature) pickMessage(ctx context.Context, t core.Title, lang i18n.Lang) core.Message {
 	title := safeName(t.Name)
 	if t.Year > 0 {
 		title += fmt.Sprintf(" (%d)", t.Year)
@@ -173,10 +204,10 @@ func (f *Feature) pickMessage(ctx context.Context, t core.Title) core.Message {
 		Title:       title,
 		Description: escapeMD(truncate(strings.Join(strings.Fields(t.Overview), " "), overviewLen)),
 		Color:       colorPick,
-		Footer:      "Random pick from the library",
+		Footer:      i18n.T(lang, "fun.random.footer"),
 	}
-	if k := kindLabel(t.Kind); k != "" {
-		e.Fields = append(e.Fields, core.Field{Name: "Kind", Value: k, Inline: true})
+	if k := i18n.KindLabel(lang, t.Kind); k != "" {
+		e.Fields = append(e.Fields, core.Field{Name: i18n.T(lang, "fun.random.field_kind"), Value: k, Inline: true})
 	}
 	m := core.Message{}
 	if strings.HasPrefix(t.PosterURL, "https://") {

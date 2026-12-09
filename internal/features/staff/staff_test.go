@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 func onCfg() core.Config { return core.Config{StaffChannel: "staff"} }
@@ -31,14 +32,14 @@ func TestDescribe(t *testing.T) {
 		{core.Event{Type: core.EventFolderUnreachable}, "Folder cannot be reached", colorBad},
 		{core.Event{Type: core.EventDiskLow}, "Disk space is low", colorBad},
 	} {
-		title, color, ok := describe(tc.ev)
+		title, color, ok := describe(tc.ev, i18n.EN)
 		if !ok || title != tc.title || color != tc.color {
 			t.Errorf("%s %s: %q %x %v", tc.ev.Type, tc.ev.Kind, title, color, ok)
 		}
 	}
 	for _, typ := range []core.EventType{core.EventTitleAdded, core.EventRequestCreated, core.EventRequestApproved,
 		core.EventRequestAvailable, core.EventRequestDeclined, core.EventLinkChanged, core.EventOther} {
-		if _, _, ok := describe(core.Event{Type: typ}); ok {
+		if _, _, ok := describe(core.Event{Type: typ}, i18n.EN); ok {
 			t.Errorf("%s is treated as a staff alert", typ)
 		}
 	}
@@ -74,13 +75,13 @@ func TestOneAlertOnePost(t *testing.T) {
 }
 
 func TestWordsFallBack(t *testing.T) {
-	if got := words(core.Event{Subject: "Only a subject"}, 100); got != "Only a subject" {
+	if got := words(core.Event{Subject: "Only a subject"}, 100, i18n.EN); got != "Only a subject" {
 		t.Errorf("subject only: %q", got)
 	}
-	if got := words(core.Event{}, 100); got != "HolyArrs gave no details." {
+	if got := words(core.Event{}, 100, i18n.EN); got != "HolyArrs gave no details." {
 		t.Errorf("nothing: %q", got)
 	}
-	if got := words(core.Event{Text: strings.Repeat("x", 300)}, 200); len([]rune(got)) != 200 {
+	if got := words(core.Event{Text: strings.Repeat("x", 300)}, 200, i18n.EN); len([]rune(got)) != 200 {
 		t.Errorf("long text is %d runes", len([]rune(got)))
 	}
 }

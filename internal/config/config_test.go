@@ -282,3 +282,28 @@ func TestRecapSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestLanguageSetting(t *testing.T) {
+	for _, tc := range []struct {
+		raw, want string
+	}{
+		{"", "en"},
+		{"fr", "fr"},
+		{" FR ", "fr"},
+		{"es", "es"},
+		{"de", "de"},
+		{"it", "it"},
+		{"pt", "pt"},
+	} {
+		cfg, err := Load(env(map[string]string{SettingPrefix + "LANGUAGE": tc.raw}))
+		if err != nil {
+			t.Fatalf("%q: %v", tc.raw, err)
+		}
+		if cfg.Language != tc.want {
+			t.Errorf("%q: Language = %q, want %q", tc.raw, cfg.Language, tc.want)
+		}
+	}
+	if _, err := Load(env(map[string]string{SettingPrefix + "LANGUAGE": "xx"})); err == nil || !strings.Contains(err.Error(), "LANGUAGE") {
+		t.Errorf("invalid language: err = %v", err)
+	}
+}

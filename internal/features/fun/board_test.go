@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 // The rig's clock starts on Wednesday 2026-11-25 12:00 UTC.
@@ -305,7 +306,7 @@ func TestRecapListsAtMostEightTitles(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		added = append(added, core.Title{ID: core.TitleID(i + 1), Name: "T", AddedAt: now.Add(-time.Duration(i) * time.Hour)})
 	}
-	m := recapMessage(added, true, nil, nil, now.Add(-7*24*time.Hour), now)
+	m := recapMessage(added, true, nil, nil, now.Add(-7*24*time.Hour), now, i18n.EN)
 	d := m.Embeds[0].Description
 	if !strings.HasPrefix(d, "**New in the library: 20 or more**\n") || strings.Count(d, "• ") != recapTitles || !strings.Contains(d, "\nand 12 more\n") ||
 		strings.Contains(d, "Top watchers") {

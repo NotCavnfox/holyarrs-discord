@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 	"github.com/NotCavnfox/holyarrs-discord/internal/postergrid"
 )
 
@@ -625,15 +626,15 @@ func TestWatchTilesWhenEmptyOrPrivate(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := renderTop(c.people, links).Description; got != c.want {
+			if got := renderTop(c.people, links, i18n.EN).Description; got != c.want {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
 	}
-	if got := renderTop([]core.PersonWatch{{UserID: "u1", Plays: 2}}, nil).Description; got != "1 person" {
+	if got := renderTop([]core.PersonWatch{{UserID: "u1", Plays: 2}}, nil, i18n.EN).Description; got != "1 person" {
 		t.Errorf("nil links: %q", got)
 	}
-	if got := renderWatched(nil); got.Title != "Recently watched" || got.Description != "Nothing yet" {
+	if got := renderWatched(nil, i18n.EN); got.Title != "Recently watched" || got.Description != "Nothing yet" {
 		t.Errorf("empty recently watched = %+v", got)
 	}
 }
@@ -1022,7 +1023,7 @@ func TestUpcomingDayOnlyReleases(t *testing.T) {
 		{Title: core.Title{ID: 4, Name: "Aired", Kind: core.KindShow}, Label: "S01E01", Date: now.Add(-13 * time.Hour)},
 		{Title: core.Title{ID: 5, Name: "Tonight", Kind: core.KindShow}, Label: "S01E02", Date: day(4)},
 	}
-	e, grid := renderUpcoming(cs, now)
+	e, grid := renderUpcoming(cs, now, i18n.EN)
 	// A date is drawn from noon UTC, so it reads as the same day from UTC-11 to UTC+11.
 	want := fmt.Sprintf("1\\. **Today** · <t:%d:D>\n2\\. **Tonight** · S01E02 · <t:%d:R>\n3\\. **Album** · Hey What · <t:%d:D>",
 		day(3).Add(12*time.Hour).Unix(), day(4).Unix(), day(5).Add(12*time.Hour).Unix())
@@ -1030,7 +1031,7 @@ func TestUpcomingDayOnlyReleases(t *testing.T) {
 		t.Errorf("coming up:\n%s\nwant:\n%s", e.Description, want)
 	}
 	// At 01:00 in New York on the 3rd it is still the 2nd there.
-	if e, _ := renderUpcoming(cs[1:2], day(3).Add(6*time.Hour)); !strings.Contains(e.Description, "Yesterday") {
+	if e, _ := renderUpcoming(cs[1:2], day(3).Add(6*time.Hour), i18n.EN); !strings.Contains(e.Description, "Yesterday") {
 		t.Errorf("a day dropped before it was over in America: %q", e.Description)
 	}
 }
@@ -1050,17 +1051,17 @@ func TestUpcomingTimedFlag(t *testing.T) {
 		// An episode with a real air time at midnight UTC: a time, as before.
 		{Title: core.Title{ID: 3, Name: "Late Show", Kind: core.KindShow}, Label: "S01E02", Date: day(5), Timing: core.TimingExact},
 	}
-	e, _ := renderUpcoming(cs, now)
+	e, _ := renderUpcoming(cs, now, i18n.EN)
 	want := fmt.Sprintf("1\\. **No Time** · S01E01 · <t:%d:D>\n2\\. **Premiere** · <t:%d:R>\n3\\. **Late Show** · S01E02 · <t:%d:R>",
 		day(3).Add(12*time.Hour).Unix(), day(4).Unix(), day(5).Unix())
 	if e.Description != want {
 		t.Errorf("coming up:\n%s\nwant:\n%s", e.Description, want)
 	}
 	// The day-only episode stays until its day is over in America (36 hours on).
-	if e, _ := renderUpcoming(cs[:1], day(3).Add(35*time.Hour)); !strings.Contains(e.Description, "No Time") {
+	if e, _ := renderUpcoming(cs[:1], day(3).Add(35*time.Hour), i18n.EN); !strings.Contains(e.Description, "No Time") {
 		t.Errorf("a day-only episode dropped before its day was over: %q", e.Description)
 	}
-	if e, _ := renderUpcoming(cs[:1], day(3).Add(36*time.Hour)); strings.Contains(e.Description, "No Time") {
+	if e, _ := renderUpcoming(cs[:1], day(3).Add(36*time.Hour), i18n.EN); strings.Contains(e.Description, "No Time") {
 		t.Errorf("a day-only episode kept after its day: %q", e.Description)
 	}
 }
@@ -1081,7 +1082,7 @@ func TestUpcomingCollapsesASeasonDrop(t *testing.T) {
 		core.CalendarItem{Title: other, Label: "S01E04", Date: drop.Add(24 * time.Hour)}, // the next day: its own cell
 		core.CalendarItem{Title: core.Title{ID: 6, Name: "Film", Kind: core.KindMovie}, Date: drop},
 	)
-	e, grid := renderUpcoming(cs, now)
+	e, grid := renderUpcoming(cs, now, i18n.EN)
 	want := fmt.Sprintf("1\\. **The Show** · S02E01–E08 · <t:%[1]d:R>\n2\\. **Film** · <t:%[1]d:R>\n"+
 		"3\\. **Other** · 2 episodes · <t:%[2]d:R>\n4\\. **Other** · S01E04 · <t:%[3]d:R>",
 		drop.Unix(), drop.Add(time.Hour).Unix(), drop.Add(24*time.Hour).Unix())

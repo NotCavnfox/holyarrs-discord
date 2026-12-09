@@ -11,6 +11,7 @@ import (
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 	"github.com/NotCavnfox/holyarrs-discord/internal/coretest"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 func TestHomeCard(t *testing.T) {
@@ -30,7 +31,7 @@ func TestHomeCard(t *testing.T) {
 		{"invite with markup", "https://discord.gg/<abc>", 0, []core.CardRow{link}},
 		{"invite too long", "https://discord.gg/" + strings.Repeat("a", 200), 0, []core.CardRow{link}},
 	} {
-		got := homeCard(tc.invite, tc.linked)
+		got := homeCard(tc.invite, tc.linked, i18n.EN)
 		if got.Title != "Discord" || !reflect.DeepEqual(got.Rows, tc.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", tc.name, got, tc.want)
 		}
@@ -77,7 +78,7 @@ func TestRunPublishesHomeWidget(t *testing.T) {
 	start(t, r, time.Millisecond, time.Millisecond)
 
 	coretest.Eventually(t, "the first card", func() bool { return len(r.cards()) >= 1 })
-	if want := homeCard("https://discord.gg/abc", 1); !reflect.DeepEqual(r.cards()[0], want) {
+	if want := homeCard("https://discord.gg/abc", 1, i18n.EN); !reflect.DeepEqual(r.cards()[0], want) {
 		t.Fatalf("first card\n got %+v\nwant %+v", r.cards()[0], want)
 	}
 
@@ -130,7 +131,7 @@ func TestRunRetriesHomeWidget(t *testing.T) {
 	r.ha.SetErr("SetHomeWidget", nil)
 	coretest.Eventually(t, "the card", func() bool { _, ok := r.ha.HomeWidget(); return ok })
 	c, _ := r.ha.HomeWidget()
-	if want := homeCard("https://discord.gg/abc", 0); !reflect.DeepEqual(c, want) {
+	if want := homeCard("https://discord.gg/abc", 0, i18n.EN); !reflect.DeepEqual(c, want) {
 		t.Fatalf("card after retries\n got %+v\nwant %+v", c, want)
 	}
 	if n := len(r.ha.CallsTo("Links")); n != 1 {
@@ -204,5 +205,16 @@ func TestSyncWidgetClearsRetryWhenCountReturns(t *testing.T) {
 	f.syncWidget(context.Background())
 	if !f.widgetAfter.IsZero() || f.widgetWait != 0 {
 		t.Errorf("retry kept after the count went back: after %v, wait %v", f.widgetAfter, f.widgetWait)
+	}
+}
+
+func TestFrenchWidgetAndPage(t *testing.T) {
+	c := homeCard("https://discord.gg/abc123", 2, i18n.FR)
+	if len(c.Rows) != 3 || c.Rows[0].Text != "Rejoindre le serveur" || c.Rows[2].Text != "2 membres liés" {
+		t.Fatalf("french homeCard = %+v", c)
+	}
+	p := string(renderPage("https://discord.gg/abc123", i18n.FR))
+	if !strings.Contains(p, `<html lang="fr">`) || !strings.Contains(p, "Partagez ceci avec vos membres") {
+		t.Fatalf("french page missing expected content")
 	}
 }

@@ -7,6 +7,15 @@ import (
 	"testing"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
+)
+
+var (
+	textEmpty     = i18n.T(i18n.EN, "fun.empty")
+	textEmptyKind = i18n.T(i18n.EN, "fun.empty_kind")
+	textNoneReady = i18n.T(i18n.EN, "fun.none_ready")
+	textFailed    = i18n.T(i18n.EN, "fun.failed")
+	textNoPlays   = i18n.T(i18n.EN, "fun.leaderboard.no_plays")
 )
 
 // first always takes the first title left in the pool.
@@ -212,5 +221,29 @@ func TestRandomAttachesAStoredPoster(t *testing.T) {
 	random(t, f, "")
 	if m := r.dc.lastReply().Msg; len(m.Files) != 0 || len(m.Embeds) != 1 || m.Embeds[0].Thumbnail != "" {
 		t.Fatalf("message without poster = %+v", m)
+	}
+}
+
+func TestLocalizationEndToEnd(t *testing.T) {
+	r := newRig(core.Config{Language: "en"})
+	r.ha.library = []core.TitleRef{{ID: 1, Kind: core.KindMovie}}
+	r.ha.titles[1] = core.Title{ID: 1, Name: "Inception", Year: 2010, Kind: core.KindMovie, SizeBytes: 100}
+	f := newFun(r)
+
+	cmds := f.Commands()
+	if cmds[0].NameLocalizations["fr"] != "aleatoire" || cmds[0].NameLocalizations["es-ES"] != "aleatorio" {
+		t.Fatalf("unexpected NameLocalizations: %v", cmds[0].NameLocalizations)
+	}
+
+	in := &core.Interaction{UserID: "d1", Locale: "fr", Options: map[string]string{}}
+	if err := cmds[0].Handle(context.Background(), in); err != nil {
+		t.Fatalf("handleRandom fr: %v", err)
+	}
+	e := r.dc.lastReply().Msg.Embeds[0]
+	if e.Footer != "Choix aléatoire depuis la bibliothèque" {
+		t.Errorf("Footer = %q", e.Footer)
+	}
+	if len(e.Fields) != 1 || e.Fields[0].Name != "Type" || e.Fields[0].Value != "Film" {
+		t.Errorf("Fields = %+v", e.Fields)
 	}
 }

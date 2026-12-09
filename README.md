@@ -186,6 +186,7 @@ while Dashboard tiles is on and a dashboard channel is set.
 | Weekly recap hour (UTC) | 18 | 0 to 23, in UTC. The hour the week ends and the recap is posted |
 | Requests from Discord | On | `/search` and `/request`. `/status` and `/privacy` stay on |
 | Discord card on Home | On | The Home card |
+| Default language | en | `en`, `fr`, `es`, `de`, `it` or `pt` for public channels (dashboard, announcements, staff alerts, Home card) and fallback. Slash commands and replies follow each member's Discord language |
 
 <a id="security"></a>
 

@@ -153,6 +153,15 @@ func Load(getenv func(string) string) (core.Config, error) {
 		cfg.RecapHour = min(max(n, 0), 23)
 	}
 
+	cfg.Language = "en"
+	if raw := strings.ToLower(setting("LANGUAGE")); raw != "" {
+		if !supportedLanguages[raw] {
+			problems = append(problems, "LANGUAGE must be one of: en, fr, es, de, it, pt")
+		} else {
+			cfg.Language = raw
+		}
+	}
+
 	if len(problems) > 0 {
 		return core.Config{}, fmt.Errorf("config: %s", strings.Join(problems, "; "))
 	}
@@ -168,6 +177,10 @@ const defaultRecapHour = 18
 var weekdays = map[string]time.Weekday{
 	"sunday": time.Sunday, "monday": time.Monday, "tuesday": time.Tuesday, "wednesday": time.Wednesday,
 	"thursday": time.Thursday, "friday": time.Friday, "saturday": time.Saturday,
+}
+
+var supportedLanguages = map[string]bool{
+	"en": true, "fr": true, "es": true, "de": true, "it": true, "pt": true,
 }
 
 func Redacted(cfg core.Config) slog.Value {
@@ -189,6 +202,7 @@ func Redacted(cfg core.Config) slog.Value {
 		slog.Bool("enable_home_widget", cfg.EnableHomeWidget),
 		slog.Bool("recap_on", cfg.RecapOn),
 		slog.String("recap_at", fmt.Sprintf("%s %02d:00 UTC", cfg.RecapDay, cfg.RecapHour)),
+		slog.String("language", cfg.Language),
 		slog.String("data_dir", cfg.DataDir),
 		slog.String("holyarrs_target", cfg.HolyArrsTarget),
 	)

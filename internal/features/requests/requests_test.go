@@ -12,6 +12,18 @@ import (
 	"unicode/utf8"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
+)
+
+var (
+	textNotLinked = i18n.T(i18n.EN, "requests.not_linked")
+	textLimit     = i18n.T(i18n.EN, "requests.limit")
+	textExpired   = i18n.T(i18n.EN, "requests.expired")
+	textNotYours  = i18n.T(i18n.EN, "requests.not_yours")
+	textDisabled  = i18n.T(i18n.EN, "requests.disabled")
+	textTrouble   = i18n.T(i18n.EN, "requests.trouble")
+	textInLibrary = i18n.T(i18n.EN, "requests.in_library")
+	textNotListed = i18n.T(i18n.EN, "requests.not_listed")
 )
 
 func onRig() *rig {

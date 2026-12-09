@@ -211,6 +211,7 @@ type Link struct {
 	// AlertsOff is the opt-out from the DM sent when a title the person asked
 	// for is available. The zero value means alerts are on.
 	AlertsOff bool
+	Locale    string `json:"locale,omitempty"` // last seen Discord locale (e.g. "fr", "en-US")
 	LinkedAt  time.Time
 }
 
@@ -239,6 +240,7 @@ type Config struct {
 	RecapOn        bool
 	RecapDay       time.Weekday
 	RecapHour      int
+	Language       string
 	DataDir        string
 	HolyArrsTarget string
 	HolyArrsToken  string
