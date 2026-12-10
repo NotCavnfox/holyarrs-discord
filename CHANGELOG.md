@@ -6,13 +6,16 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
 ### Added
 
-- Multi-language support (`en`, `fr`, `es`, `de`, `it`, `pt`): localized Discord slash commands,
-  ephemeral replies and DMs following each member's Discord locale, plus a `Default language`
-  setting for public channels (dashboard, announcements, weekly recap, staff alerts, Home card
-  and plugin page). English replies are unchanged; the /search, /request and /privacy descriptions are clearer. The member's Discord language is stored with their
-  link. An unsupported language setting falls back to English.
+- Six languages (`en`, `fr`, `es`, `de`, `it`, `pt`): slash commands, replies and DMs follow each
+  member's Discord language, and a new Default language setting covers public channels (dashboard,
+  announcements, weekly recap, staff alerts, Home card and plugin page). English replies are
+  unchanged; the `/search`, `/request` and `/privacy` descriptions are clearer. The member's Discord
+  language is stored with their link. An unsupported language setting falls back to English.
+  ([#41](https://github.com/NotCavnfox/holyarrs-discord/issues/41), thanks @D4rk56)
 
 ## [1.1.0] - 2026-12-03
 
@@ -144,6 +147,7 @@ First release. Needs HolyArrs 1.3.2 or newer.
 - Security: two hosts only (`discord.com` and `gateway.discord.gg`), no red-warning permission,
   and logs that hold counts only: no ids, names, titles or invite link.
 
+[1.2.0]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.2.0
 [1.1.0]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.1.0
 [1.0.1]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.1
 [1.0.0]: https://github.com/NotCavnfox/holyarrs-discord/releases/tag/1.0.0

@@ -39,7 +39,7 @@
 
 <a id="what"></a>
 
-## ✨ What 1.1 does
+## ✨ What 1.2 does
 
 | | |
 |---|---|
@@ -51,6 +51,7 @@
 | 📣&nbsp;**Announcements** | A post in a channel you choose when a new title has its first file. |
 | 🏠&nbsp;**Home&nbsp;card** | A Discord card on the HolyArrs Home page with the invite link and how to link. |
 | 🚨&nbsp;**Staff&nbsp;alerts** | Failed downloads, refused imports, health warnings and titles that need a decision, posted in a staff channel. |
+| 🌍 **Languages** | English, French, Spanish, German, Italian and Portuguese. Commands, replies and DMs follow each member's Discord language; public channels use the Default language setting. |
 | 🕶️&nbsp;**Privacy&nbsp;first** | Names show next to watch activity only for members who opt in. |
 
 It deletes nothing, and it has no voice features.
@@ -335,8 +336,9 @@ The goals are grouped into versions, built in this order. Each version is a
 |---|---|
 | [1.0.1](https://github.com/NotCavnfox/holyarrs-discord/milestone/5) | Fix: the "available" DM and the new-title post no longer go out before a file exists. Adds the `library.import` event, so owners approve the update |
 | [1.1.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/1) | Sharper posters, `/random`, weekly recap and `/leaderboard`, `/status` listing web-app requests once they are approved, staff alerts channel, the Link in HolyArrs button, a Leaving soon tile and TMDB posters on Coming up. Adds six events, so owners approve the update |
-| [1.2.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/2) | Movie night, poster trivia and automatic roles |
-| [1.3.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/3) | Delete vote, alone in its version because it adds the red-warning `library.delete` permission |
+| [1.2.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/6) | Six languages: English, French, Spanish, German, Italian and Portuguese |
+| [1.3.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/2) | Movie night, poster trivia and automatic roles |
+| [1.4.0](https://github.com/NotCavnfox/holyarrs-discord/milestone/3) | Delete vote, alone in its version because it adds the red-warning `library.delete` permission |
 
 | Goal | Notes | Tracking |
 |---|---|---|
