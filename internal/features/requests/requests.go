@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -31,15 +32,6 @@ const (
 	// thousand events fits; beyond the cap the newest are dropped and logged.
 	maxQueue  = 2000
 	colorInfo = 0x5865F2
-
-	textNotLinked = "You haven't linked your HolyArrs account yet. Run /link to connect it, then try again."
-	textLimit     = "You've reached your request limit."
-	textExpired   = "That search has expired. Search again with /search."
-	textNotYours  = "Only the member who ran this search can use its buttons."
-	textDisabled  = "Requests are turned off on this server."
-	textTrouble   = "Something went wrong talking to HolyArrs. Try again in a bit."
-	textInLibrary = "That's already in the library."
-	textNotListed = "A request made in the HolyArrs web app is listed once it is approved."
 )
 
 // myRequest is one request of a member: made through the bot, or made in the
@@ -405,15 +397,16 @@ func (f *Feature) handleEvent(ctx context.Context, ev core.Event) {
 		if !ok || link.AlertsOff || !madeAs(c.req, link.UserID) {
 			continue
 		}
-		what := "was approved."
-		if to == core.RequestDeclined {
-			what = "was declined."
-		}
-		label := "a title"
+		lang := i18n.Resolve(link.Locale, f.d.Cfg.Language)
+		label := i18n.T(lang, "requests.dm.fallback_title")
 		if c.req.Name != "" {
 			label = titleLabel(c.req.Name, c.req.Year)
 		}
-		err := f.d.DC.DM(ctx, c.discordID, text(truncate("Your request for "+label+" "+what, 2000)))
+		key := "requests.dm.approved"
+		if to == core.RequestDeclined {
+			key = "requests.dm.declined"
+		}
+		err := f.d.DC.DM(ctx, c.discordID, text(truncate(i18n.T(lang, key, label), 2000)))
 		if err != nil && !errors.Is(err, core.ErrForbidden) {
 			f.d.Log.Warn("requests: dm", "request", c.req.ID, "err", err)
 		}
@@ -477,16 +470,47 @@ func (f *Feature) adopt(ctx context.Context, ev core.Event, to core.RequestStatu
 	f.d.Log.Info("requests: listed requests made in the web app", "members", len(missing))
 }
 
+func (f *Feature) langFor(in *core.Interaction) i18n.Lang {
+	loc := ""
+	if in != nil {
+		loc = in.Locale
+	}
+	return i18n.Resolve(loc, f.d.Cfg.Language)
+}
+
 // Commands returns /status and /privacy always, /search and /request when
 // requests are enabled.
 func (f *Feature) Commands() []core.Command {
 	cmds := []core.Command{
-		{Name: "status", Description: "Your requests that are in progress", Handle: f.handleStatus},
 		{
-			Name: "privacy", Description: "Your privacy and alert choices",
+			Name:                     "status",
+			NameLocalizations:        i18n.Localizations("cmd.status.name"),
+			Description:              i18n.T(i18n.EN, "cmd.status.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.status.desc"),
+			Handle:                   f.handleStatus,
+		},
+		{
+			Name:                     "privacy",
+			NameLocalizations:        i18n.Localizations("cmd.privacy.name"),
+			Description:              i18n.T(i18n.EN, "cmd.privacy.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.privacy.desc"),
 			Options: []core.Option{
-				{Name: "show_watching", Description: "Show my name next to what I watch", Type: core.OptString, Choices: []string{"on", "off"}},
-				{Name: "alerts", Description: "Message me when a request of mine is approved, declined or available", Type: core.OptString, Choices: []string{"on", "off"}},
+				{
+					Name:                     "show_watching",
+					NameLocalizations:        i18n.Localizations("cmd.privacy.opt.show_watching.name"),
+					Description:              i18n.T(i18n.EN, "cmd.privacy.opt.show_watching.desc"),
+					DescriptionLocalizations: i18n.Localizations("cmd.privacy.opt.show_watching.desc"),
+					Type:                     core.OptString,
+					Choices:                  []string{"on", "off"},
+				},
+				{
+					Name:                     "alerts",
+					NameLocalizations:        i18n.Localizations("cmd.privacy.opt.alerts.name"),
+					Description:              i18n.T(i18n.EN, "cmd.privacy.opt.alerts.desc"),
+					DescriptionLocalizations: i18n.Localizations("cmd.privacy.opt.alerts.desc"),
+					Type:                     core.OptString,
+					Choices:                  []string{"on", "off"},
+				},
 			},
 			Handle: f.handlePrivacy,
 		},
@@ -496,14 +520,34 @@ func (f *Feature) Commands() []core.Command {
 	}
 	return append(cmds,
 		core.Command{
-			Name: "search", Description: "Search for a title to request",
-			Options: []core.Option{{Name: "query", Description: "What to look for", Type: core.OptString, Required: true}},
-			Handle:  func(ctx context.Context, in *core.Interaction) error { return f.handleSearch(ctx, in, "query", false) },
+			Name:                     "search",
+			NameLocalizations:        i18n.Localizations("cmd.search.name"),
+			Description:              i18n.T(i18n.EN, "cmd.search.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.search.desc"),
+			Options: []core.Option{{
+				Name:                     "query",
+				NameLocalizations:        i18n.Localizations("cmd.search.opt.query.name"),
+				Description:              i18n.T(i18n.EN, "cmd.search.opt.query.desc"),
+				DescriptionLocalizations: i18n.Localizations("cmd.search.opt.query.desc"),
+				Type:                     core.OptString,
+				Required:                 true,
+			}},
+			Handle: func(ctx context.Context, in *core.Interaction) error { return f.handleSearch(ctx, in, "query", false) },
 		},
 		core.Command{
-			Name: "request", Description: "Request a title",
-			Options: []core.Option{{Name: "title", Description: "The title you want", Type: core.OptString, Required: true}},
-			Handle:  func(ctx context.Context, in *core.Interaction) error { return f.handleSearch(ctx, in, "title", true) },
+			Name:                     "request",
+			NameLocalizations:        i18n.Localizations("cmd.request.name"),
+			Description:              i18n.T(i18n.EN, "cmd.request.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.request.desc"),
+			Options: []core.Option{{
+				Name:                     "title",
+				NameLocalizations:        i18n.Localizations("cmd.request.opt.title.name"),
+				Description:              i18n.T(i18n.EN, "cmd.request.opt.title.desc"),
+				DescriptionLocalizations: i18n.Localizations("cmd.request.opt.title.desc"),
+				Type:                     core.OptString,
+				Required:                 true,
+			}},
+			Handle: func(ctx context.Context, in *core.Interaction) error { return f.handleSearch(ctx, in, "title", true) },
 		},
 	)
 }
@@ -512,23 +556,23 @@ func text(s string) core.Message { return core.Message{Content: s} }
 
 // errText turns an error from HolyArrs into something to show a member. Over
 // the weekly limit it says when they can ask again, when HolyArrs said.
-func (f *Feature) errText(err error) string {
+func (f *Feature) errText(err error, lang i18n.Lang) string {
 	switch {
 	case errors.Is(err, core.ErrAlreadyAvailable):
-		return textInLibrary
+		return i18n.T(lang, "requests.in_library")
 	case errors.Is(err, core.ErrLimit):
 		if wait := core.RetryAfter(err); wait > 0 {
-			return fmt.Sprintf("%s You can ask again <t:%d:R>.", textLimit, f.d.Now().Add(wait).Unix())
+			return i18n.T(lang, "requests.limit_wait", fmt.Sprintf("<t:%d:R>", f.d.Now().Add(wait).Unix()))
 		}
-		return textLimit
+		return i18n.T(lang, "requests.limit")
 	case errors.Is(err, core.ErrNotLinked):
-		return textNotLinked
+		return i18n.T(lang, "requests.not_linked")
 	case errors.Is(err, core.ErrForbidden):
-		return "HolyArrs didn't allow that."
+		return i18n.T(lang, "requests.forbidden")
 	case errors.Is(err, core.ErrRateLimited):
-		return "HolyArrs is busy right now. Try again in a minute."
+		return i18n.T(lang, "requests.busy")
 	}
-	return textTrouble
+	return i18n.T(lang, "requests.trouble")
 }
 
 // ---- /privacy ----
@@ -550,33 +594,34 @@ func onOff(in *core.Interaction, name string) (on, set bool, err error) {
 }
 
 // privacyText is the member's current choices, one per line.
-func privacyText(l core.Link) string {
-	s := "Your name is hidden from watch activity."
+func privacyText(l core.Link, lang i18n.Lang) string {
+	s := i18n.T(lang, "requests.privacy_watching_off")
 	if l.ShowWatching {
-		s = "Your name shows next to what you watch."
+		s = i18n.T(lang, "requests.privacy_watching_on")
 	}
 	if l.AlertsOff {
-		return s + "\nAlerts are off: no messages about your requests."
+		return s + "\n" + i18n.T(lang, "requests.privacy_alerts_off")
 	}
-	return s + "\nAlerts are on: you get a message when a request of yours is approved, declined or available."
+	return s + "\n" + i18n.T(lang, "requests.privacy_alerts_on")
 }
 
 func (f *Feature) handlePrivacy(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	link, ok := f.d.Links.ByDiscord(in.UserID)
 	if !ok {
-		return f.d.DC.Respond(ctx, in, text(textNotLinked), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.not_linked")), true)
 	}
 	show, setShow, err := onOff(in, "show_watching")
 	if err != nil {
-		return f.d.DC.Respond(ctx, in, text("Choose on or off for show_watching."), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.privacy_bad_show")), true)
 	}
 	alerts, setAlerts, err := onOff(in, "alerts")
 	if err != nil {
-		return f.d.DC.Respond(ctx, in, text("Choose on or off for alerts."), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.privacy_bad_alerts")), true)
 	}
 	if !setShow && !setAlerts {
-		return f.d.DC.Respond(ctx, in, text(privacyText(link)+
-			"\nChange them with /privacy show_watching or /privacy alerts."), true)
+		return f.d.DC.Respond(ctx, in, text(privacyText(link, lang)+
+			"\n"+i18n.T(lang, "requests.privacy_hint")), true)
 	}
 	if setShow {
 		link.ShowWatching = show
@@ -584,28 +629,31 @@ func (f *Feature) handlePrivacy(ctx context.Context, in *core.Interaction) error
 	if setAlerts {
 		link.AlertsOff = !alerts
 	}
+	if in.Locale != "" {
+		link.Locale = in.Locale
+	}
 	if err := f.d.Links.Put(link); err != nil {
 		f.d.Log.Error("requests: save privacy", "err", err)
-		return f.d.DC.Respond(ctx, in, text("Couldn't save that. Try again in a bit."), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.privacy_save_err")), true)
 	}
-	return f.d.DC.Respond(ctx, in, text("Done. "+privacyText(link)), true)
+	return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.privacy_done", privacyText(link, lang))), true)
 }
 
 // ---- /status ----
 
 // stateWords says a request's state in plain words.
-func stateWords(s core.RequestStatus) string {
+func stateWords(s core.RequestStatus, lang i18n.Lang) string {
 	switch s {
 	case core.RequestPending:
-		return "Waiting for approval"
+		return i18n.T(lang, "requests.state.pending")
 	case core.RequestApproved:
-		return "Approved, not on the server yet"
+		return i18n.T(lang, "requests.state.approved")
 	case core.RequestAvailable:
-		return "Available"
+		return i18n.T(lang, "requests.state.available")
 	case core.RequestDeclined:
-		return "Declined"
+		return i18n.T(lang, "requests.state.declined")
 	}
-	return "In progress"
+	return i18n.T(lang, "requests.state.other")
 }
 
 // inProgress reports whether a request is still open: anything that is not
@@ -615,28 +663,29 @@ func inProgress(s core.RequestStatus) bool {
 }
 
 func (f *Feature) handleStatus(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	link, ok := f.d.Links.ByDiscord(in.UserID)
 	if !ok {
-		return f.d.DC.Respond(ctx, in, text(textNotLinked), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.not_linked")), true)
 	}
-	e := statusEmbed(link, f.requestsOf(in.UserID, link.UserID), f.d.Cfg.EnableRequests)
+	e := statusEmbed(link, f.requestsOf(in.UserID, link.UserID), f.d.Cfg.EnableRequests, lang)
 	return f.d.DC.Respond(ctx, in, clampMessage(core.Message{Embeds: []core.Embed{e}}), true)
 }
 
 // statusEmbed lists the member's requests that are not finished, newest
 // first. With none it lists their last maxRecent available requests instead.
 // canRequest is whether /request exists on this server.
-func statusEmbed(link core.Link, mine []myRequest, canRequest bool) core.Embed {
-	e := core.Embed{Title: "Your requests", Color: colorInfo, Footer: textNotListed}
+func statusEmbed(link core.Link, mine []myRequest, canRequest bool, lang i18n.Lang) core.Embed {
+	e := core.Embed{Title: i18n.T(lang, "requests.status.title"), Color: colorInfo, Footer: i18n.T(lang, "requests.not_listed")}
 	if link.UserName != "" {
-		e.Title = truncate("Your requests · "+escapeMD(link.UserName), maxEmbedTitle)
+		e.Title = truncate(i18n.T(lang, "requests.status.title_user", escapeMD(link.UserName)), maxEmbedTitle)
 	}
 	line := func(r myRequest) string {
-		l := "a title"
+		l := i18n.T(lang, "requests.status.unnamed")
 		if r.Name != "" {
 			l = titleLabel(r.Name, r.Year)
 		}
-		return l + " · " + stateWords(r.Status)
+		return l + " · " + stateWords(r.Status, lang)
 	}
 	var open, done []string
 	for _, r := range mine {
@@ -651,11 +700,11 @@ func statusEmbed(link core.Link, mine []myRequest, canRequest bool) core.Embed {
 	case len(open) > 0:
 		e.Description = joinLines(open, maxEmbedDesc)
 	case len(done) > 0:
-		e.Description = joinLines(append([]string{"Nothing is in progress. Your last available requests:"}, done...), maxEmbedDesc)
+		e.Description = joinLines(append([]string{i18n.T(lang, "requests.status.none_recent")}, done...), maxEmbedDesc)
 	case canRequest:
-		e.Description = "Nothing is in progress. Use /request to ask for something."
+		e.Description = i18n.T(lang, "requests.status.none_use_request")
 	default:
-		e.Description = "Nothing is in progress."
+		e.Description = i18n.T(lang, "requests.status.none")
 	}
 	return e
 }
@@ -663,15 +712,16 @@ func statusEmbed(link core.Link, mine []myRequest, canRequest bool) core.Embed {
 // ---- /search and /request ----
 
 func (f *Feature) handleSearch(ctx context.Context, in *core.Interaction, opt string, confirmSingle bool) error {
+	lang := f.langFor(in)
 	if !f.d.Cfg.EnableRequests {
-		return f.d.DC.Respond(ctx, in, text(textDisabled), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.disabled")), true)
 	}
 	query := strings.TrimSpace(in.Options[opt])
 	if query == "" {
-		return f.d.DC.Respond(ctx, in, text("Tell me what to look for."), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.search.empty_query")), true)
 	}
 	if _, ok := f.d.Links.ByDiscord(in.UserID); !ok {
-		return f.d.DC.Respond(ctx, in, text(textNotLinked), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.not_linked")), true)
 	}
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		return err
@@ -679,22 +729,22 @@ func (f *Feature) handleSearch(ctx context.Context, in *core.Interaction, opt st
 	results, err := f.d.HA.Search(ctx, query)
 	if err != nil {
 		f.d.Log.Warn("requests: search", "err", err)
-		return f.d.DC.FollowUp(ctx, in, text(f.errText(err)), true)
+		return f.d.DC.FollowUp(ctx, in, text(f.errText(err, lang)), true)
 	}
 	if len(results) == 0 {
-		return f.d.DC.FollowUp(ctx, in, text("Nothing found for "+truncate(escapeMD(query), 200)+"."), true)
+		return f.d.DC.FollowUp(ctx, in, text(i18n.T(lang, "requests.search.no_results", truncate(escapeMD(query), 200))), true)
 	}
 	if len(results) > maxResults {
 		results = results[:maxResults]
 	}
-	return f.d.DC.FollowUp(ctx, in, f.resultsMessage(in.UserID, query, results, confirmSingle), true)
+	return f.d.DC.FollowUp(ctx, in, f.resultsMessage(in.UserID, query, results, confirmSingle, lang), true)
 }
 
-func (f *Feature) resultsMessage(owner, query string, results []core.SearchResult, confirmSingle bool) core.Message {
+func (f *Feature) resultsMessage(owner, query string, results []core.SearchResult, confirmSingle bool, lang i18n.Lang) core.Message {
 	if confirmSingle && len(results) == 1 && !results[0].InLibrary {
 		r := results[0]
 		e := core.Embed{
-			Title:       truncate("Request "+plainResult(r)+"?", maxEmbedTitle),
+			Title:       truncate(i18n.T(lang, "requests.search.confirm_title", plainResult(r)), maxEmbedTitle),
 			Description: escapeMD(truncate(strings.Join(strings.Fields(r.Overview), " "), 300)),
 			Color:       colorInfo,
 		}
@@ -704,7 +754,7 @@ func (f *Feature) resultsMessage(owner, query string, results []core.SearchResul
 		return clampMessage(core.Message{
 			Embeds: []core.Embed{e},
 			Rows: [][]core.Button{{{
-				Label: "Confirm request", Style: core.ButtonSuccess,
+				Label: i18n.T(lang, "requests.search.confirm_btn"), Style: core.ButtonSuccess,
 				CustomID: f.customID(f.put(owner, r)),
 			}}},
 		})
@@ -713,14 +763,14 @@ func (f *Feature) resultsMessage(owner, query string, results []core.SearchResul
 	var row []core.Button
 	for i, r := range results {
 		l := fmt.Sprintf("**%d.** %s", i+1, titleLabel(r.Name, r.Year))
-		if k := kindLabel(r.Kind); k != "" {
+		if k := i18n.KindLabel(lang, r.Kind); k != "" {
 			l += " · " + k
 		}
 		if r.InLibrary {
-			l += " · already in the library"
+			l += i18n.T(lang, "requests.search.already_in_lib")
 		} else {
 			row = append(row, core.Button{
-				Label:    truncate(fmt.Sprintf("Request %d: %s", i+1, strings.Join(strings.Fields(r.Name), " ")), 80),
+				Label:    truncate(i18n.T(lang, "requests.search.req_btn", i+1, strings.Join(strings.Fields(r.Name), " ")), 80),
 				Style:    core.ButtonPrimary,
 				CustomID: f.customID(f.put(owner, r)),
 			})
@@ -731,10 +781,10 @@ func (f *Feature) resultsMessage(owner, query string, results []core.SearchResul
 		lines = append(lines, l)
 	}
 	m := core.Message{Embeds: []core.Embed{{
-		Title:       truncate("Results for "+escapeMD(truncate(query, 100)), maxEmbedTitle),
+		Title:       truncate(i18n.T(lang, "requests.search.results_title", escapeMD(truncate(query, 100))), maxEmbedTitle),
 		Description: joinLines(lines, maxEmbedDesc),
 		Color:       colorInfo,
-		Footer:      "Buttons work for 15 minutes.",
+		Footer:      i18n.T(lang, "requests.search.footer"),
 	}}}
 	if len(row) > 0 {
 		m.Rows = [][]core.Button{row}
@@ -825,25 +875,26 @@ func (f *Feature) restore(key string, e cacheEntry) {
 
 // HandleComponent handles a press on a "Request" button.
 func (f *Feature) HandleComponent(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	parts := strings.SplitN(in.CustomID, ":", 3)
 	if len(parts) != 3 || parts[0] != featureName || parts[1] != actionReq || parts[2] == "" {
-		return f.d.DC.Respond(ctx, in, text("That button isn't in use any more."), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.btn.invalid")), true)
 	}
 	if !f.d.Cfg.EnableRequests {
-		return f.d.DC.Respond(ctx, in, text(textDisabled), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.disabled")), true)
 	}
 	key := parts[2]
 	entry, res := f.take(key, in.UserID)
 	switch res {
 	case takeExpired:
-		return f.d.DC.Respond(ctx, in, text(textExpired), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.expired")), true)
 	case takeNotOwner:
-		return f.d.DC.Respond(ctx, in, text(textNotYours), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.not_yours")), true)
 	}
 	link, ok := f.d.Links.ByDiscord(in.UserID)
 	if !ok {
 		f.restore(key, entry)
-		return f.d.DC.Respond(ctx, in, text(textNotLinked), true)
+		return f.d.DC.Respond(ctx, in, text(i18n.T(lang, "requests.not_linked")), true)
 	}
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		f.restore(key, entry)
@@ -853,13 +904,13 @@ func (f *Feature) HandleComponent(ctx context.Context, in *core.Interaction) err
 	if err != nil {
 		if errors.Is(err, core.ErrAlreadyAvailable) {
 			// Nothing to retry and nothing to record: it is there to watch.
-			return f.d.DC.FollowUp(ctx, in, text(textInLibrary), true)
+			return f.d.DC.FollowUp(ctx, in, text(i18n.T(lang, "requests.in_library")), true)
 		}
 		if !errors.Is(err, core.ErrLimit) && !errors.Is(err, core.ErrNotLinked) {
 			f.d.Log.Warn("requests: create request", "err", err)
 		}
 		f.restore(key, entry)
-		return f.d.DC.FollowUp(ctx, in, text(f.errText(err)), true)
+		return f.d.DC.FollowUp(ctx, in, text(f.errText(err, lang)), true)
 	}
 	rec := myRequest{
 		User: link.UserID,
@@ -883,13 +934,13 @@ func (f *Feature) HandleComponent(ctx context.Context, in *core.Interaction) err
 	var msg string
 	switch req.Status {
 	case core.RequestAvailable:
-		msg = label + " is already available."
+		msg = i18n.T(lang, "requests.outcome.available", label)
 	case core.RequestApproved:
-		msg = "Requested " + label + ". It was approved straight away."
+		msg = i18n.T(lang, "requests.outcome.approved", label)
 	case core.RequestDeclined:
-		msg = "Your request for " + label + " was declined."
+		msg = i18n.T(lang, "requests.outcome.declined", label)
 	default:
-		msg = "Requested " + label + ". It is waiting for approval."
+		msg = i18n.T(lang, "requests.outcome.pending", label)
 	}
 	return f.d.DC.FollowUp(ctx, in, text(msg), true)
 }

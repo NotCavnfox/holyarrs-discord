@@ -9,6 +9,14 @@ import (
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 )
 
+var (
+	textEmpty     = "There is nothing in the library to pick from yet."
+	textEmptyKind = "There is nothing of that kind in the library yet."
+	textNoneReady = "I did not land on a title that is ready to watch. Try again."
+	textFailed    = "HolyArrs did not answer. Try again in a moment."
+	textNoPlays   = "Nothing watched yet."
+)
+
 // first always takes the first title left in the pool.
 func first(int) int { return 0 }
 
@@ -212,5 +220,29 @@ func TestRandomAttachesAStoredPoster(t *testing.T) {
 	random(t, f, "")
 	if m := r.dc.lastReply().Msg; len(m.Files) != 0 || len(m.Embeds) != 1 || m.Embeds[0].Thumbnail != "" {
 		t.Fatalf("message without poster = %+v", m)
+	}
+}
+
+func TestLocalizationEndToEnd(t *testing.T) {
+	r := newRig(core.Config{Language: "en"})
+	r.ha.library = []core.TitleRef{{ID: 1, Kind: core.KindMovie}}
+	r.ha.titles[1] = core.Title{ID: 1, Name: "Inception", Year: 2010, Kind: core.KindMovie, SizeBytes: 100}
+	f := newFun(r)
+
+	cmds := f.Commands()
+	if cmds[0].NameLocalizations["fr"] != "aleatoire" || cmds[0].NameLocalizations["es-ES"] != "aleatorio" {
+		t.Fatalf("unexpected NameLocalizations: %v", cmds[0].NameLocalizations)
+	}
+
+	in := &core.Interaction{UserID: "d1", Locale: "fr", Options: map[string]string{}}
+	if err := cmds[0].Handle(context.Background(), in); err != nil {
+		t.Fatalf("handleRandom fr: %v", err)
+	}
+	e := r.dc.lastReply().Msg.Embeds[0]
+	if e.Footer != "Choix aléatoire depuis la bibliothèque" {
+		t.Errorf("Footer = %q", e.Footer)
+	}
+	if len(e.Fields) != 1 || e.Fields[0].Name != "Type" || e.Fields[0].Value != "Film" {
+		t.Errorf("Fields = %+v", e.Fields)
 	}
 }

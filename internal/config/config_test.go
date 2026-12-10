@@ -282,3 +282,33 @@ func TestRecapSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestLanguageSetting(t *testing.T) {
+	for _, tc := range []struct {
+		raw, want string
+	}{
+		{"", "en"},
+		{"fr", "fr"},
+		{" FR ", "fr"},
+		{"es", "es"},
+		{"de", "de"},
+		{"it", "it"},
+		{"pt", "pt"},
+	} {
+		cfg, err := Load(env(map[string]string{SettingPrefix + "LANGUAGE": tc.raw}))
+		if err != nil {
+			t.Fatalf("%q: %v", tc.raw, err)
+		}
+		if cfg.Language != tc.want {
+			t.Errorf("%q: Language = %q, want %q", tc.raw, cfg.Language, tc.want)
+		}
+	}
+	// An unsupported language is not fatal: the plugin falls back to English.
+	cfg, err := Load(env(map[string]string{SettingPrefix + "LANGUAGE": "xx"}))
+	if err != nil {
+		t.Fatalf("invalid language: err = %v", err)
+	}
+	if cfg.Language != "en" {
+		t.Errorf("invalid language: Language = %q, want en", cfg.Language)
+	}
+}

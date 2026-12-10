@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -93,6 +94,10 @@ func New(d core.Deps) *Feature {
 		f.events = d.Events.Subscribe(f.Name())
 	}
 	return f
+}
+
+func (f *Feature) serverLang() i18n.Lang {
+	return i18n.Resolve("", f.d.Cfg.Language)
 }
 
 func (f *Feature) Name() string { return "announce" }
@@ -397,7 +402,7 @@ func (f *Feature) flush(ctx context.Context) {
 	}
 	ch := f.d.Cfg.AnnounceChannel
 	if len(titles) > f.batchMax {
-		if _, err := f.d.DC.Send(ctx, ch, summaryMessage(titles, f.d.Now())); err != nil {
+		if _, err := f.d.DC.Send(ctx, ch, summaryMessage(titles, f.d.Now(), f.serverLang())); err != nil {
 			f.d.Log.Warn("announce: post summary", "err", err)
 			for _, t := range titles {
 				f.failed(&again, t.ID, err)
@@ -470,21 +475,22 @@ func plainTitle(name string, year int) string {
 }
 
 func (f *Feature) titleMessage(ctx context.Context, t core.Title) core.Message {
+	lang := f.serverLang()
 	e := core.Embed{
 		Title:       plainTitle(t.Name, t.Year),
 		Description: escapeMD(truncate(strings.Join(strings.Fields(t.Overview), " "), overviewLen)),
 		Color:       colorNew,
-		Footer:      "New in the library",
+		Footer:      i18n.T(lang, "announce.footer_new"),
 		Time:        t.AddedAt,
 	}
 	if e.Time.IsZero() {
 		e.Time = f.d.Now()
 	}
 	if t.Year > 0 {
-		e.Fields = append(e.Fields, core.Field{Name: "Year", Value: fmt.Sprint(t.Year), Inline: true})
+		e.Fields = append(e.Fields, core.Field{Name: i18n.T(lang, "announce.field_year"), Value: fmt.Sprint(t.Year), Inline: true})
 	}
-	if k := kindLabel(t.Kind); k != "" {
-		e.Fields = append(e.Fields, core.Field{Name: "Kind", Value: k, Inline: true})
+	if k := i18n.KindLabel(lang, t.Kind); k != "" {
+		e.Fields = append(e.Fields, core.Field{Name: i18n.T(lang, "announce.field_kind"), Value: k, Inline: true})
 	}
 	m := core.Message{}
 	if strings.HasPrefix(t.PosterURL, "https://") {
@@ -508,17 +514,17 @@ func (f *Feature) titleMessage(ctx context.Context, t core.Title) core.Message {
 	return clampMessage(m)
 }
 
-func summaryMessage(titles []core.Title, now time.Time) core.Message {
+func summaryMessage(titles []core.Title, now time.Time, lang i18n.Lang) core.Message {
 	lines := make([]string, 0, len(titles))
 	for _, t := range titles {
 		l := "• " + titleLabel(t.Name, t.Year)
-		if k := kindLabel(t.Kind); k != "" {
+		if k := i18n.KindLabel(lang, t.Kind); k != "" {
 			l += " · " + k
 		}
 		lines = append(lines, l)
 	}
 	e := core.Embed{
-		Title:       fmt.Sprintf("%d new titles in the library", len(titles)),
+		Title:       i18n.T(lang, "announce.summary_title", len(titles)),
 		Description: joinLines(lines, maxEmbedDesc),
 		Color:       colorNew,
 		Time:        now,
@@ -591,7 +597,11 @@ func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) (retry bool)
 		f.d.Log.Warn("announce: asked-by lookup", "title", int64(id), "err", err)
 		return mayPass(err)
 	}
-	var to []string
+	type recipient struct {
+		discordID string
+		locale    string
+	}
+	var to []recipient
 	told := map[string]bool{}
 	for _, uid := range asked[id] {
 		link, ok := f.d.Links.ByUser(uid)
@@ -600,12 +610,12 @@ func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) (retry bool)
 			continue
 		}
 		told[link.DiscordID] = true
-		to = append(to, link.DiscordID)
+		to = append(to, recipient{discordID: link.DiscordID, locale: link.Locale})
 	}
 	if len(to) == 0 {
 		return false
 	}
-	label := "A title you asked for"
+	titleText := ""
 	t, err := f.d.HA.Title(ctx, id)
 	switch {
 	case errors.Is(err, core.ErrNotFound):
@@ -613,19 +623,24 @@ func (f *Feature) notifyReady(ctx context.Context, id core.TitleID) (retry bool)
 	case err != nil:
 		f.d.Log.Warn("announce: title lookup", "title", int64(id), "err", err)
 	case t.Name != "":
-		label = titleLabel(t.Name, t.Year)
+		titleText = titleLabel(t.Name, t.Year)
 	}
-	msg := core.Message{Content: truncate(label+" is now available.", 2000)}
 	changed := false
-	for _, discordID := range to {
-		err := f.d.DC.DM(ctx, discordID, msg)
+	for _, rec := range to {
+		lang := i18n.Resolve(rec.locale, f.d.Cfg.Language)
+		label := titleText
+		if label == "" {
+			label = i18n.T(lang, "announce.ready_fallback")
+		}
+		msg := core.Message{Content: truncate(i18n.T(lang, "announce.ready_dm", label), 2000)}
+		err := f.d.DC.DM(ctx, rec.discordID, msg)
 		if err != nil && !errors.Is(err, core.ErrForbidden) {
 			f.d.Log.Warn("announce: dm", "title", int64(id), "err", err)
 			retry = retry || mayPass(err)
 			continue
 		}
 		// Sent, or DMs are closed: either way do not try again.
-		f.mark(readyKey(id, discordID))
+		f.mark(readyKey(id, rec.discordID))
 		changed = true
 	}
 	if changed {

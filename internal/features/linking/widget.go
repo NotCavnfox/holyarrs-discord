@@ -2,12 +2,12 @@ package linking
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -21,23 +21,23 @@ const (
 
 // homeCard is the Discord card on the HolyArrs Home page. Plugin pages open
 // for the owner only; this card is what every other signed-in user sees.
-func homeCard(inviteURL string, linked int) core.Card {
-	c := core.Card{Title: "Discord"}
+func homeCard(inviteURL string, linked int, lang i18n.Lang) core.Card {
+	c := core.Card{Title: i18n.T(lang, "widget.title")}
 	// The card cannot link outside HolyArrs, so the invite is text to copy. A
 	// link that would be cut or refused is left out rather than shown broken.
 	if u := safeInvite(inviteURL); u != "" && utf8.RuneCountInString(u) <= widgetTextMax && !strings.ContainsAny(u, "<>") {
-		c.Rows = append(c.Rows, core.CardRow{Text: "Join the server", Sub: u})
+		c.Rows = append(c.Rows, core.CardRow{Text: i18n.T(lang, "widget.join_server"), Sub: u})
 	}
 	c.Rows = append(c.Rows, core.CardRow{
-		Text: "Link your account",
-		Sub:  "Run /link in Discord, then type the code under My account, Linked plugins",
+		Text: i18n.T(lang, "widget.link_account"),
+		Sub:  i18n.T(lang, "widget.link_sub"),
 		Link: accountPath,
 	})
 	switch {
 	case linked == 1:
-		c.Rows = append(c.Rows, core.CardRow{Text: "1 member linked"})
+		c.Rows = append(c.Rows, core.CardRow{Text: i18n.T(lang, "widget.one_member")})
 	case linked > 1:
-		c.Rows = append(c.Rows, core.CardRow{Text: fmt.Sprintf("%d members linked", linked)})
+		c.Rows = append(c.Rows, core.CardRow{Text: i18n.T(lang, "widget.n_members", linked)})
 	}
 	return c
 }
@@ -60,7 +60,7 @@ func (f *Feature) syncWidget(ctx context.Context) {
 	if time.Now().Before(f.widgetAfter) {
 		return
 	}
-	if err := f.d.HA.SetHomeWidget(ctx, homeCard(f.d.Cfg.InviteURL, n)); err != nil {
+	if err := f.d.HA.SetHomeWidget(ctx, homeCard(f.d.Cfg.InviteURL, n, i18n.Resolve("", f.d.Cfg.Language))); err != nil {
 		if ctx.Err() != nil {
 			return
 		}

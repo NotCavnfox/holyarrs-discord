@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 	"github.com/NotCavnfox/holyarrs-discord/internal/postergrid"
 )
 
@@ -112,37 +113,54 @@ func (f *Feature) enabled() bool {
 	return f.d.Cfg.EnableDashboard && f.d.Cfg.DashboardChannel != ""
 }
 
+func (f *Feature) langFor(in *core.Interaction) i18n.Lang {
+	loc := ""
+	if in != nil {
+		loc = in.Locale
+	}
+	return i18n.Resolve(loc, f.d.Cfg.Language)
+}
+
+func (f *Feature) serverLang() i18n.Lang {
+	return i18n.Resolve("", f.d.Cfg.Language)
+}
+
 // Commands returns /dashboard refresh (admins only) when the dashboard is on.
 func (f *Feature) Commands() []core.Command {
 	if !f.enabled() {
 		return nil
 	}
 	return []core.Command{{
-		Name:        "dashboard",
-		Description: "Manage the dashboard",
-		AdminOnly:   true,
+		Name:                     "dashboard",
+		NameLocalizations:        i18n.Localizations("cmd.dashboard.name"),
+		Description:              i18n.T(i18n.EN, "cmd.dashboard.desc"),
+		DescriptionLocalizations: i18n.Localizations("cmd.dashboard.desc"),
+		AdminOnly:                true,
 		Sub: []core.Command{{
-			Name:        "refresh",
-			Description: "Refresh the dashboard tiles now",
-			AdminOnly:   true,
-			Handle:      f.handleRefresh,
+			Name:                     "refresh",
+			NameLocalizations:        i18n.Localizations("cmd.dashboard.refresh.name"),
+			Description:              i18n.T(i18n.EN, "cmd.dashboard.refresh.desc"),
+			DescriptionLocalizations: i18n.Localizations("cmd.dashboard.refresh.desc"),
+			AdminOnly:                true,
+			Handle:                   f.handleRefresh,
 		}},
 	}}
 }
 
 func (f *Feature) handleRefresh(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	if !in.IsAdmin {
-		return f.d.DC.Respond(ctx, in, core.Message{Content: "Only admins can refresh the dashboard."}, true)
+		return f.d.DC.Respond(ctx, in, core.Message{Content: i18n.T(lang, "dashboard.admin_only")}, true)
 	}
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		return err
 	}
-	text := "Dashboard refreshed."
+	text := i18n.T(lang, "dashboard.refresh_done")
 	// Forced: every tile is drawn and sent again, so a tile message that was
 	// deleted in Discord comes back even when its content did not change.
 	if err := f.refresh(ctx, true); err != nil {
 		f.d.Log.Warn("dashboard: manual refresh", "err", err)
-		text = "Some tiles could not be refreshed. Details are in the log."
+		text = i18n.T(lang, "dashboard.refresh_partial")
 	}
 	return f.d.DC.FollowUp(ctx, in, core.Message{Content: text}, true)
 }
@@ -238,6 +256,7 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 	f.load()
 	now := f.d.Now()
 
+	lang := f.serverLang()
 	tiles := []struct {
 		key    string
 		render func() (core.Embed, []gridItem, error)
@@ -247,7 +266,7 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 			if err != nil {
 				return core.Embed{}, nil, err
 			}
-			e, grid := renderAdded(ts)
+			e, grid := renderAdded(ts, lang)
 			return e, grid, nil
 		}},
 		{tileWatched, func() (core.Embed, []gridItem, error) {
@@ -255,21 +274,21 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 			if err != nil {
 				return core.Embed{}, nil, err
 			}
-			return renderWatched(ws), nil, nil
+			return renderWatched(ws, lang), nil, nil
 		}},
 		{tileTop, func() (core.Embed, []gridItem, error) {
 			ps, err := f.d.HA.WatchPeople(ctx)
 			if err != nil {
 				return core.Embed{}, nil, err
 			}
-			return renderTop(ps, f.d.Links), nil, nil
+			return renderTop(ps, f.d.Links, lang), nil, nil
 		}},
 		{tileUpcoming, func() (core.Embed, []gridItem, error) {
 			cs, err := f.d.HA.Upcoming(ctx, upcomingDays)
 			if err != nil {
 				return core.Embed{}, nil, err
 			}
-			e, grid := renderUpcoming(cs, now)
+			e, grid := renderUpcoming(cs, now, lang)
 			return e, grid, nil
 		}},
 		{tileLeaving, func() (core.Embed, []gridItem, error) {
@@ -284,7 +303,7 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 			if err != nil {
 				return core.Embed{}, nil, err
 			}
-			return renderLeaving(ls), nil, nil
+			return renderLeaving(ls, lang), nil, nil
 		}},
 	}
 
@@ -305,7 +324,7 @@ func (f *Feature) refresh(ctx context.Context, force bool) error {
 			continue
 		}
 		e.Color = colorTile
-		e.Footer = "Updated"
+		e.Footer = i18n.T(lang, "dashboard.updated")
 		e.Time = time.Time{}
 		file := t.key + ".jpg"
 		if len(grid) > 0 {
@@ -552,16 +571,16 @@ func hashTile(m core.Message, grid []gridItem) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func body(lines []string) string {
+func body(lines []string, lang i18n.Lang) string {
 	if len(lines) == 0 {
-		return "Nothing here yet."
+		return i18n.T(lang, "dashboard.nothing_here")
 	}
 	return joinLines(lines, maxEmbedDesc)
 }
 
 // renderAdded is the Recently added tile: the gridCells newest titles as a
 // numbered list, and the same titles in the same order for the poster grid.
-func renderAdded(ts []core.Title) (core.Embed, []gridItem) {
+func renderAdded(ts []core.Title, lang i18n.Lang) (core.Embed, []gridItem) {
 	ts = append([]core.Title(nil), ts...)
 	sort.SliceStable(ts, func(i, j int) bool { return ts[i].AddedAt.After(ts[j].AddedAt) })
 	if len(ts) > gridCells {
@@ -573,12 +592,12 @@ func renderAdded(ts []core.Title) (core.Embed, []gridItem) {
 		lines = append(lines, fmt.Sprintf("%d\\. %s", i+1, titleLabel(t.Name, t.Year)))
 		grid = append(grid, gridItem{ID: t.ID, Title: t.Name, Artwork: t.Artwork})
 	}
-	return core.Embed{Title: "Recently added", Description: body(lines)}, grid
+	return core.Embed{Title: i18n.T(lang, "dashboard.tile.added"), Description: body(lines, lang)}, grid
 }
 
 // renderWatched lists titles and when they were last watched. HolyArrs does
 // not say who watched what, and neither does this tile.
-func renderWatched(ws []core.WatchedTitle) core.Embed {
+func renderWatched(ws []core.WatchedTitle, lang i18n.Lang) core.Embed {
 	ws = append([]core.WatchedTitle(nil), ws...)
 	sort.SliceStable(ws, func(i, j int) bool { return ws[i].LastWatched.After(ws[j].LastWatched) })
 	if len(ws) > tileRows {
@@ -592,7 +611,7 @@ func renderWatched(ws []core.WatchedTitle) core.Embed {
 		}
 		lines = append(lines, l)
 	}
-	e := core.Embed{Title: "Recently watched", Description: "Nothing yet"}
+	e := core.Embed{Title: i18n.T(lang, "dashboard.tile.watched"), Description: i18n.T(lang, "dashboard.nothing_yet")}
 	if len(lines) > 0 {
 		e.Description = joinLines(lines, maxEmbedDesc)
 	}
@@ -618,11 +637,11 @@ func mentionFor(user core.UserID, links core.Links) string {
 	return "<@" + l.DiscordID + ">"
 }
 
-func plays(n int) string {
+func plays(n int, lang i18n.Lang) string {
 	if n == 1 {
-		return "1 play"
+		return i18n.T(lang, "dashboard.one_play")
 	}
-	return fmt.Sprintf("%d plays", n)
+	return i18n.T(lang, "dashboard.plays", n)
 }
 
 // minFoldTotal is how many unnamed people the closing line must cover
@@ -632,7 +651,7 @@ const minFoldTotal = 3
 // renderTop ranks people by plays. Only the top tileRows are candidates for a
 // row, and only those who opted in get one, as a Discord mention. Everyone
 // else is counted in a single closing line without a name.
-func renderTop(ps []core.PersonWatch, links core.Links) core.Embed {
+func renderTop(ps []core.PersonWatch, links core.Links, lang i18n.Lang) core.Embed {
 	type row struct {
 		user  core.UserID
 		plays int
@@ -666,30 +685,31 @@ func renderTop(ps []core.PersonWatch, links core.Links) core.Embed {
 			otherPlays += r.plays
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("%d\\. %s · %s", len(lines)+1, m, plays(r.plays)))
+		lines = append(lines, fmt.Sprintf("%d\\. %s · %s", len(lines)+1, m, plays(r.plays, lang)))
 	}
 	if others > 0 {
-		who := "others"
+		var l string
 		switch {
 		case len(lines) == 0 && others == 1:
-			who = "person"
+			l = i18n.T(lang, "fun.board.one_person")
 		case len(lines) == 0:
-			who = "people"
+			l = i18n.T(lang, "fun.board.n_people", others)
 		case others == 1:
-			who = "other"
+			l = i18n.T(lang, "fun.board.one_other")
+		default:
+			l = i18n.T(lang, "fun.board.n_others", others)
 		}
-		l := fmt.Sprintf("%d %s", others, who)
 		// A total over one or two people is as good as naming them: with
 		// the named rows next to it, it gives away what each one watched.
 		if others >= minFoldTotal {
-			l += ", " + plays(otherPlays)
+			l += ", " + plays(otherPlays, lang)
 		}
 		if len(lines) > 0 {
-			l = "and " + l
+			l = i18n.T(lang, "fun.board.and_prefix", l)
 		}
 		lines = append(lines, l)
 	}
-	e := core.Embed{Title: "Top watchers", Description: "Nothing yet"}
+	e := core.Embed{Title: i18n.T(lang, "dashboard.tile.top"), Description: i18n.T(lang, "dashboard.nothing_yet")}
 	if len(lines) > 0 {
 		e.Description = joinLines(lines, maxEmbedDesc)
 	}
@@ -698,7 +718,7 @@ func renderTop(ps []core.PersonWatch, links core.Links) core.Embed {
 
 // renderLeaving is the Leaving soon tile: the tileRows titles clean-up rules
 // remove first, each with when it goes, and how many more follow.
-func renderLeaving(ls []core.LeavingTitle) core.Embed {
+func renderLeaving(ls []core.LeavingTitle, lang i18n.Lang) core.Embed {
 	ls = append([]core.LeavingTitle(nil), ls...)
 	sort.SliceStable(ls, func(i, j int) bool { return ls[i].LeavesAt.Before(ls[j].LeavesAt) })
 	more := 0
@@ -715,9 +735,9 @@ func renderLeaving(ls []core.LeavingTitle) core.Embed {
 		lines = append(lines, line)
 	}
 	if more > 0 {
-		lines = append(lines, fmt.Sprintf("and %d more", more))
+		lines = append(lines, i18n.T(lang, "dashboard.and_more", more))
 	}
-	e := core.Embed{Title: "Leaving soon", Description: "Nothing is leaving soon."}
+	e := core.Embed{Title: i18n.T(lang, "dashboard.tile.leaving"), Description: i18n.T(lang, "dashboard.nothing_leaving")}
 	if len(lines) > 0 {
 		e.Description = joinLines(lines, maxEmbedDesc)
 	}
@@ -728,7 +748,7 @@ func renderLeaving(ls []core.LeavingTitle) core.Embed {
 // numbered list with their dates, and the same order for the poster grid.
 // Episodes of one show on the same day (UTC) share a line and a cell, so a
 // season dropped at once does not fill the grid.
-func renderUpcoming(cs []core.CalendarItem, now time.Time) (core.Embed, []gridItem) {
+func renderUpcoming(cs []core.CalendarItem, now time.Time, lang i18n.Lang) (core.Embed, []gridItem) {
 	cs = append([]core.CalendarItem(nil), cs...)
 	sort.SliceStable(cs, func(i, j int) bool { return cs[i].Date.Before(cs[j].Date) })
 	type entry struct {
@@ -764,7 +784,7 @@ func renderUpcoming(cs []core.CalendarItem, now time.Time) (core.Embed, []gridIt
 	for i, e := range entries {
 		c := e.c
 		l := fmt.Sprintf("%d\\. %s", i+1, titleLabel(c.Title.Name, c.Title.Year))
-		if label := episodesLabel(e.labels); label != "" {
+		if label := episodesLabel(e.labels, lang); label != "" {
 			l += " · " + safeName(label)
 		}
 		if dayOnly(c) {
@@ -775,13 +795,13 @@ func renderUpcoming(cs []core.CalendarItem, now time.Time) (core.Embed, []gridIt
 		lines = append(lines, l)
 		grid = append(grid, gridItem{ID: c.Title.ID, Title: c.Title.Name, Artwork: c.Title.Artwork})
 	}
-	return core.Embed{Title: "Coming up", Description: body(lines)}, grid
+	return core.Embed{Title: i18n.T(lang, "dashboard.tile.upcoming"), Description: body(lines, lang)}, grid
 }
 
 // episodesLabel is the label of one line: the release's own label, or for
 // several episodes their range ("S02E01–E08") when they run on in one
 // season, else how many there are.
-func episodesLabel(labels []string) string {
+func episodesLabel(labels []string, lang i18n.Lang) string {
 	if len(labels) == 1 {
 		return labels[0]
 	}
@@ -791,7 +811,7 @@ func episodesLabel(labels []string) string {
 		var s, e int
 		// The client writes "S02E05", maybe followed by " · <name>".
 		if n, _ := fmt.Sscanf(l, "S%dE%d", &s, &e); n != 2 || (season >= 0 && s != season) {
-			return fmt.Sprintf("%d episodes", len(labels))
+			return i18n.T(lang, "dashboard.n_episodes", len(labels))
 		}
 		season = s
 		nums = append(nums, e)

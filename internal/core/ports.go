@@ -205,22 +205,27 @@ const (
 )
 
 type Option struct {
-	Name        string
-	Description string
-	Type        OptionType
-	Required    bool
-	Choices     []string
+	Name                     string
+	NameLocalizations        map[string]string
+	Description              string
+	DescriptionLocalizations map[string]string
+	Type                     OptionType
+	Required                 bool
+	Choices                  []string
+	ChoiceLocalizations      map[string]map[string]string // choice value -> Discord locale -> label
 }
 
 // Command is one slash command (or one sub-command when Sub is set on the
 // parent). Handlers must answer through the Discord port.
 type Command struct {
-	Name        string
-	Description string
-	Options     []Option
-	Sub         []Command // sub-commands; when set, Options and Handle are unused
-	AdminOnly   bool
-	Handle      func(ctx context.Context, in *Interaction) error
+	Name                     string
+	NameLocalizations        map[string]string
+	Description              string
+	DescriptionLocalizations map[string]string
+	Options                  []Option
+	Sub                      []Command // sub-commands; when set, Options and Handle are unused
+	AdminOnly                bool
+	Handle                   func(ctx context.Context, in *Interaction) error
 }
 
 // Interaction is a slash command call or a button press.
@@ -232,7 +237,8 @@ type Interaction struct {
 	MessageID string // set for button presses
 	UserID    string // Discord id of the caller
 	UserName  string
-	IsAdmin   bool // has the admin role or the Manage Server permission
+	Locale    string // Discord user locale (e.g. "fr", "en-US")
+	IsAdmin   bool   // has the admin role or the Manage Server permission
 
 	Command  string            // "request", or "purge-vote start" for a sub-command
 	Options  map[string]string // values as text

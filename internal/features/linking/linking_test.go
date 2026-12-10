@@ -15,6 +15,12 @@ import (
 	"github.com/NotCavnfox/holyarrs-discord/internal/coretest"
 )
 
+var (
+	whereToEnter    = "My account → Linked plugins"
+	textAdminOnly   = "Only admins can use this command."
+	textUnsupported = "Linking needs a newer HolyArrs. Ask the server owner to update."
+)
+
 // ---- rig ----
 
 // Discord ids as HolyArrs hands them back in "external".

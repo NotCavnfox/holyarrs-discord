@@ -6,6 +6,14 @@ All notable changes to this plugin are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Multi-language support (`en`, `fr`, `es`, `de`, `it`, `pt`): localized Discord slash commands,
+  ephemeral replies and DMs following each member's Discord locale, plus a `Default language`
+  setting for public channels (dashboard, announcements, weekly recap, staff alerts, Home card
+  and plugin page). English replies are unchanged; the /search, /request and /privacy descriptions are clearer. The member's Discord language is stored with their
+  link. An unsupported language setting falls back to English.
+
 ## [1.1.0] - 2026-12-03
 
 ### Added

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -32,8 +33,6 @@ const (
 	// before it shows their combined plays: a total over one or two people
 	// is as good as naming them.
 	minFoldTotal = 3
-
-	textNoPlays = "Nothing watched yet."
 )
 
 // recapDoc is recap.json: where the week began and each person's play count
@@ -119,17 +118,17 @@ func mentionFor(user core.UserID, links core.Links) string {
 	return "<@" + l.DiscordID + ">"
 }
 
-func plays(n int) string {
+func plays(n int, lang i18n.Lang) string {
 	if n == 1 {
-		return "1 play"
+		return i18n.T(lang, "fun.leaderboard.one_play")
 	}
-	return fmt.Sprintf("%d plays", n)
+	return i18n.T(lang, "fun.leaderboard.plays", n)
 }
 
 // boardLines lists ranked rows. Only the top limit are candidates for a
 // line, and only those who opted in get one, as a mention. Everyone else is
 // counted in a single closing line without a name.
-func boardLines(rows []row, limit int, links core.Links) []string {
+func boardLines(rows []row, limit int, links core.Links, lang i18n.Lang) []string {
 	var lines []string
 	others, otherPlays := 0, 0
 	for i, r := range rows {
@@ -142,24 +141,25 @@ func boardLines(rows []row, limit int, links core.Links) []string {
 			otherPlays += r.plays
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("%d\\. %s · %s", len(lines)+1, m, plays(r.plays)))
+		lines = append(lines, fmt.Sprintf("%d\\. %s · %s", len(lines)+1, m, plays(r.plays, lang)))
 	}
 	if others > 0 {
-		who := "others"
+		var l string
 		switch {
 		case len(lines) == 0 && others == 1:
-			who = "person"
+			l = i18n.T(lang, "fun.board.one_person")
 		case len(lines) == 0:
-			who = "people"
+			l = i18n.T(lang, "fun.board.n_people", others)
 		case others == 1:
-			who = "other"
+			l = i18n.T(lang, "fun.board.one_other")
+		default:
+			l = i18n.T(lang, "fun.board.n_others", others)
 		}
-		l := fmt.Sprintf("%d %s", others, who)
 		if others >= minFoldTotal {
-			l += ", " + plays(otherPlays)
+			l += ", " + plays(otherPlays, lang)
 		}
 		if len(lines) > 0 {
-			l = "and " + l
+			l = i18n.T(lang, "fun.board.and_prefix", l)
 		}
 		lines = append(lines, l)
 	}
@@ -254,7 +254,7 @@ func (f *Feature) postRecap(ctx context.Context, week []row, now time.Time) erro
 		f.d.Log.Info("fun: weekly recap skipped, nothing to say")
 		return nil
 	}
-	_, err = f.d.DC.Send(ctx, cfg.AnnounceChannel, recapMessage(added, more, week, f.d.Links, f.doc.WeekStart, now))
+	_, err = f.d.DC.Send(ctx, cfg.AnnounceChannel, recapMessage(added, more, week, f.d.Links, f.doc.WeekStart, now, f.serverLang()))
 	if err == nil {
 		f.d.Log.Info("fun: weekly recap posted", "titles", len(added), "watchers", len(week))
 	}
@@ -280,17 +280,17 @@ func (f *Feature) addedSince(ctx context.Context, t time.Time) (titles []core.Ti
 // recentCap is how many titles HolyArrs lists as recently added at most.
 const recentCap = 20
 
-func recapMessage(added []core.Title, more bool, week []row, links core.Links, weekStart, now time.Time) core.Message {
+func recapMessage(added []core.Title, more bool, week []row, links core.Links, weekStart, now time.Time, lang i18n.Lang) core.Message {
 	var lines []string
 	if len(added) > 0 {
-		head := fmt.Sprintf("**New in the library: %d**", len(added))
+		head := i18n.T(lang, "fun.recap.new_count", len(added))
 		if more {
-			head = fmt.Sprintf("**New in the library: %d or more**", len(added))
+			head = i18n.T(lang, "fun.recap.new_count_more", len(added))
 		}
 		lines = append(lines, head)
 		for i, t := range added {
 			if i == recapTitles {
-				lines = append(lines, fmt.Sprintf("and %d more", len(added)-recapTitles))
+				lines = append(lines, i18n.T(lang, "fun.recap.and_more", len(added)-recapTitles))
 				break
 			}
 			lines = append(lines, "• "+titleLabel(t.Name, t.Year))
@@ -300,12 +300,12 @@ func recapMessage(added []core.Title, more bool, week []row, links core.Links, w
 		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, "**Top watchers**")
-		lines = append(lines, boardLines(week, recapRows, links)...)
+		lines = append(lines, i18n.T(lang, "fun.recap.top_watchers"))
+		lines = append(lines, boardLines(week, recapRows, links, lang)...)
 	}
-	lines = append(lines, "", "Since "+fmt.Sprintf("<t:%d:D>", weekStart.Unix()))
+	lines = append(lines, "", i18n.T(lang, "fun.recap.since", fmt.Sprintf("<t:%d:D>", weekStart.Unix())))
 	return clampMessage(core.Message{Embeds: []core.Embed{{
-		Title:       "This week in the library",
+		Title:       i18n.T(lang, "fun.recap.title"),
 		Description: joinLines(lines, maxEmbedDesc),
 		Color:       colorPick,
 		Time:        now,
@@ -315,6 +315,7 @@ func recapMessage(added []core.Title, more bool, week []row, links core.Links, w
 // handleLeaderboard answers /leaderboard, privately: the top watchers of the
 // week or of all time, and the caller's own plays.
 func (f *Feature) handleLeaderboard(ctx context.Context, in *core.Interaction) error {
+	lang := f.langFor(in)
 	allTime := in.Options["period"] == "all"
 	if err := f.d.DC.Defer(ctx, in, true); err != nil {
 		return err
@@ -322,10 +323,10 @@ func (f *Feature) handleLeaderboard(ctx context.Context, in *core.Interaction) e
 	ps, err := f.d.HA.WatchPeople(ctx)
 	if err != nil {
 		f.d.Log.Warn("fun: leaderboard", "err", err)
-		return f.d.DC.FollowUp(ctx, in, text(textFailed), true)
+		return f.d.DC.FollowUp(ctx, in, text(i18n.T(lang, "fun.failed")), true)
 	}
 	rows := totals(ps)
-	e := core.Embed{Title: "Leaderboard · all time", Color: colorPick}
+	e := core.Embed{Title: i18n.T(lang, "fun.leaderboard.all_title"), Color: colorPick}
 	if !allTime {
 		f.mu.Lock()
 		base, weekStart := f.doc.Base, f.doc.WeekStart
@@ -338,17 +339,17 @@ func (f *Feature) handleLeaderboard(ctx context.Context, in *core.Interaction) e
 		}
 		rows = since(rows, base)
 		f.mu.Unlock()
-		e.Title = "Leaderboard · this week"
-		e.Footer = "Since"
+		e.Title = i18n.T(lang, "fun.leaderboard.week_title")
+		e.Footer = i18n.T(lang, "fun.leaderboard.since_footer")
 		e.Time = weekStart
 	}
 	rows = ranked(rows)
-	lines := boardLines(rows, boardRows, f.d.Links)
+	lines := boardLines(rows, boardRows, f.d.Links, lang)
 	if len(lines) == 0 {
-		lines = []string{textNoPlays}
+		lines = []string{i18n.T(lang, "fun.leaderboard.no_plays")}
 	}
 	if l, ok := f.d.Links.ByDiscord(in.UserID); ok {
-		lines = append(lines, "", standing(rows, l.UserID))
+		lines = append(lines, "", standing(rows, l.UserID, lang))
 	}
 	e.Description = joinLines(lines, maxEmbedDesc)
 	return f.d.DC.FollowUp(ctx, in, clampMessage(core.Message{Embeds: []core.Embed{e}}), true)
@@ -358,13 +359,13 @@ func (f *Feature) handleLeaderboard(ctx context.Context, in *core.Interaction) e
 // the named rows are numbered among themselves, and a true rank would tell
 // the caller how many unnamed people watched more than they did, which the
 // closing line keeps to itself.
-func standing(rows []row, user core.UserID) string {
+func standing(rows []row, user core.UserID, lang i18n.Lang) string {
 	for _, r := range rows {
 		if r.user == user && user != "" {
-			return fmt.Sprintf("You have %s.", plays(r.plays))
+			return i18n.T(lang, "fun.leaderboard.you_have", plays(r.plays, lang))
 		}
 	}
-	return "You have no plays here yet."
+	return i18n.T(lang, "fun.leaderboard.you_none")
 }
 
 // runBoard samples the watch totals at start and then every sampleEvery

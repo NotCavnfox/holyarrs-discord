@@ -14,6 +14,17 @@ import (
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
 )
 
+var (
+	textNotLinked = "You haven't linked your HolyArrs account yet. Run /link to connect it, then try again."
+	textLimit     = "You've reached your request limit."
+	textExpired   = "That search has expired. Search again with /search."
+	textNotYours  = "Only the member who ran this search can use its buttons."
+	textDisabled  = "Requests are turned off on this server."
+	textTrouble   = "Something went wrong talking to HolyArrs. Try again in a bit."
+	textInLibrary = "That's already in the library."
+	textNotListed = "A request made in the HolyArrs web app is listed once it is approved."
+)
+
 func onRig() *rig {
 	r := newRig(core.Config{EnableRequests: true})
 	_ = r.links.Put(core.Link{DiscordID: "d1", UserID: "u1", UserName: "Alice"})

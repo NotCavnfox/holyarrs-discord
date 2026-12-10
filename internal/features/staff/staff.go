@@ -6,10 +6,10 @@ package staff
 import (
 	"context"
 	"crypto/sha256"
-	"fmt"
 	"time"
 
 	"github.com/NotCavnfox/holyarrs-discord/internal/core"
+	"github.com/NotCavnfox/holyarrs-discord/internal/i18n"
 )
 
 const (
@@ -63,6 +63,10 @@ func New(d core.Deps) *Feature {
 	return f
 }
 
+func (f *Feature) serverLang() i18n.Lang {
+	return i18n.Resolve("", f.d.Cfg.Language)
+}
+
 func (f *Feature) Name() string { return "staff" }
 
 func (f *Feature) Commands() []core.Command { return nil }
@@ -107,23 +111,23 @@ func (f *Feature) Run(ctx context.Context) error {
 }
 
 // describe says how a staff event is shown; ok is false for any other event.
-func describe(ev core.Event) (title string, color int, ok bool) {
+func describe(ev core.Event, lang i18n.Lang) (title string, color int, ok bool) {
 	switch ev.Type {
 	case core.EventDownloadFailed:
-		return "Download failed", colorBad, true
+		return i18n.T(lang, "staff.download_failed"), colorBad, true
 	case core.EventDownloadRejected:
-		return "Import refused", colorBad, true
+		return i18n.T(lang, "staff.import_refused"), colorBad, true
 	case core.EventNeedsDecision:
-		return "Needs a decision", colorAsk, true
+		return i18n.T(lang, "staff.needs_decision"), colorAsk, true
 	case core.EventHealth:
 		if ev.Kind == kindHealthRecovered {
-			return "Health check recovered", colorGood, true
+			return i18n.T(lang, "staff.health_recovered"), colorGood, true
 		}
-		return "Health warning", colorBad, true
+		return i18n.T(lang, "staff.health_warning"), colorBad, true
 	case core.EventFolderUnreachable:
-		return "Folder cannot be reached", colorBad, true
+		return i18n.T(lang, "staff.folder_unreachable"), colorBad, true
 	case core.EventDiskLow:
-		return "Disk space is low", colorBad, true
+		return i18n.T(lang, "staff.disk_low"), colorBad, true
 	}
 	return "", 0, false
 }
@@ -131,7 +135,7 @@ func describe(ev core.Event) (title string, color int, ok bool) {
 // take queues a staff event for the next post. It reports whether one was
 // queued. The same alert is taken once per repeatAfter.
 func (f *Feature) take(ev core.Event) bool {
-	title, color, ok := describe(ev)
+	title, color, ok := describe(ev, f.serverLang())
 	if !ok {
 		return false
 	}
@@ -168,8 +172,9 @@ func (f *Feature) flush(ctx context.Context) {
 		return
 	}
 	ch := f.d.Cfg.StaffChannel
+	lang := f.serverLang()
 	if len(alerts) > batchMax || dropped > 0 {
-		if _, err := f.d.DC.Send(ctx, ch, summaryMessage(alerts, dropped, f.d.Now())); err != nil {
+		if _, err := f.d.DC.Send(ctx, ch, summaryMessage(alerts, dropped, f.d.Now(), lang)); err != nil {
 			f.d.Log.Warn("staff: post summary", "alerts", len(alerts), "err", err)
 			return
 		}
@@ -178,7 +183,7 @@ func (f *Feature) flush(ctx context.Context) {
 	}
 	posted := 0
 	for _, a := range alerts {
-		if _, err := f.d.DC.Send(ctx, ch, alertMessage(a, f.d.Now())); err != nil {
+		if _, err := f.d.DC.Send(ctx, ch, alertMessage(a, f.d.Now(), lang)); err != nil {
 			f.d.Log.Warn("staff: post alert", "err", err)
 			continue
 		}
@@ -191,35 +196,35 @@ func (f *Feature) flush(ctx context.Context) {
 
 // words is what HolyArrs said about the event, safe to show: its text, or
 // its subject when there is no text.
-func words(ev core.Event, n int) string {
+func words(ev core.Event, n int, lang i18n.Lang) string {
 	s := ev.Text
 	if s == "" {
 		s = ev.Subject
 	}
 	if s == "" {
-		return "HolyArrs gave no details."
+		return i18n.T(lang, "staff.no_details")
 	}
 	return escapeMD(truncate(s, n))
 }
 
-func alertMessage(a alert, now time.Time) core.Message {
-	e := core.Embed{Title: a.title, Description: words(a.ev, textLen), Color: a.color, Time: a.ev.At}
+func alertMessage(a alert, now time.Time, lang i18n.Lang) core.Message {
+	e := core.Embed{Title: a.title, Description: words(a.ev, textLen, lang), Color: a.color, Time: a.ev.At}
 	if e.Time.IsZero() {
 		e.Time = now
 	}
 	return clampMessage(core.Message{Embeds: []core.Embed{e}})
 }
 
-func summaryMessage(alerts []alert, dropped int, now time.Time) core.Message {
+func summaryMessage(alerts []alert, dropped int, now time.Time, lang i18n.Lang) core.Message {
 	lines := make([]string, 0, summaryLines+1)
 	for i, a := range alerts {
 		if i == summaryLines {
 			break
 		}
-		lines = append(lines, "• **"+a.title+"** · "+words(a.ev, 200))
+		lines = append(lines, "• **"+a.title+"** · "+words(a.ev, 200, lang))
 	}
 	if more := len(alerts) - len(lines) + dropped; more > 0 {
-		lines = append(lines, fmt.Sprintf("and %d more", more))
+		lines = append(lines, i18n.T(lang, "staff.and_more", more))
 	}
 	color := colorAsk
 	for _, a := range alerts {
@@ -229,7 +234,7 @@ func summaryMessage(alerts []alert, dropped int, now time.Time) core.Message {
 		}
 	}
 	return clampMessage(core.Message{Embeds: []core.Embed{{
-		Title:       fmt.Sprintf("%d staff alerts", len(alerts)+dropped),
+		Title:       i18n.T(lang, "staff.summary_title", len(alerts)+dropped),
 		Description: joinLines(lines, maxEmbedDesc),
 		Color:       color,
 		Time:        now,
